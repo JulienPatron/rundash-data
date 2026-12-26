@@ -1,0 +1,81 @@
+{
+  "generated_at": "2026-12-26T04:34:22",
+  "today": "2026-12-26",
+  "program_start_date": "2026-08-17",
+  "program_started": true,
+  "session_today": {
+    "date": "2026-12-26",
+    "type": "z2",
+    "label": "Z2",
+    "distance_m": 5500.0,
+    "hr_zone": 2,
+    "status": "planned",
+    "summary": "Z2 5,5 km"
+  },
+  "week": {
+    "monday": "2026-12-21",
+    "label": "21 déc.",
+    "target_km": null,
+    "actual_km": 38.50991015625,
+    "sessions": [
+      {
+        "date": "2026-12-25",
+        "type": "fractionne",
+        "label": "Fractionné",
+        "distance_m": 8500.0,
+        "hr_zone": 5,
+        "status": "completed",
+        "summary": "Fractionné 8,5 km"
+      },
+      {
+        "date": "2026-12-26",
+        "type": "z2",
+        "label": "Z2",
+        "distance_m": 5500.0,
+        "hr_zone": 2,
+        "status": "planned",
+        "summary": "Z2 5,5 km"
+      },
+      {
+        "date": "2026-12-27",
+        "type": "longue",
+        "label": "Longue",
+        "distance_m": null,
+        "hr_zone": 2,
+        "status": "planned",
+        "summary": "Longue"
+      }
+    ]
+  },
+  "status": {
+    "load": {
+      "date": "2026-12-26",
+      "tsb": -9.491178747650608,
+      "tsb_label": "Équilibré",
+      "tsb_severity": "neutral",
+      "ctl": 33.34161791042302,
+      "atl": 42.832796658073626,
+      "ctl_trend": "en hausse",
+      "ctl_trend_lookback_days": 14
+    },
+    "ef": {
+      "trend": "stable",
+      "judged_points": 6,
+      "last_date": "2026-12-25"
+    }
+  },
+  "freshness": {
+    "last_success_at": "2026-12-26 03:34:22",
+    "sources_failing": []
+  },
+  "notifications": {
+    "morning": {
+      "title": "Aujourd'hui : Z2 5,5 km",
+      "body": "Charge : Équilibré · EF stable"
+    },
+    "weekly": {
+      "title": "Semaine du 21 déc.",
+      "body": "ven Fractionné 8,5 km · sam Z2 5,5 km · dim Longue"
+    }
+  }
+}
