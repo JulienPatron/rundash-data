@@ -1,0 +1,2997 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RunDash</title>
+<!-- PWA (ADR-039) : « Ajouter à l'écran d'accueil » donne une icône et un
+     affichage plein écran, sans barre Safari. Sans effet sur le fichier
+     local ouvert en file:// — le manifest y renvoie 404, le navigateur
+     l'ignore, et le service worker n'est même pas tenté (voir plus bas). -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RunDash">
+<meta name="theme-color" content="#4682B4">
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --ink: #111315;
+    --paper: #eaecee;
+    --surface: #ffffff;
+    --surface-2: #dfe2e5;
+    --line: #cfd3d7;
+    --muted: #5c6167;
+    --accent: #4682B4;
+    --accent-ink: #204a6b;
+    --steady: #5f6b78;
+    --steady-ink: #333d47;
+    --t-z2: #4682B4;
+    --t-z2-ink: #23536f;
+    --t-longue: #359F64;
+    --t-longue-ink: #1c6640;
+    --t-fractionne: #FF6347;
+    --t-fractionne-ink: #a32b18;
+    --t-seuil: #FF8C00;
+    --t-seuil-ink: #8f4a00;
+    --volume: #8E44AD;
+    --range: #8E44AD;
+    --range-ink: #5b2a6e;
+    --zone-5: #8E44AD;
+    --good: #359F64;
+    --warn: #FF8C00;
+    --bad: #FF6347;
+    --neutral-state: #6d7278;
+
+    --font-display: "Bahnschrift SemiBold", "Bahnschrift", "Segoe UI Semibold",
+                    system-ui, sans-serif;
+    --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace,
+                 monospace;
+  }
+
+  :root[data-theme="dark"] {
+    --ink: #e7eaed;
+    --paper: #0d0f11;
+    --surface: #16191c;
+    --surface-2: #1e2226;
+    --line: #282d32;
+    --muted: #959ba2;
+    --accent: #6fa6cf;
+    --accent-ink: #a3cbe6;
+    --steady: #96a2ae;
+    --steady-ink: #ccd4dc;
+    --t-z2: #6fa6cf;
+    --t-z2-ink: #b6d6ea;
+    --t-longue: #58c188;
+    --t-longue-ink: #a8e5c3;
+    --t-fractionne: #ff8067;
+    --t-fractionne-ink: #ffbdae;
+    --t-seuil: #ffa733;
+    --t-seuil-ink: #ffd39a;
+    --volume: #b07ad0;
+    --range: #b07ad0;
+    --range-ink: #dcc0ec;
+    --zone-5: #b07ad0;
+    --good: #58c188;
+    --warn: #ffa733;
+    --bad: #ff8067;
+    --neutral-state: #868c93;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #e7eaed;
+      --paper: #0d0f11;
+      --surface: #16191c;
+      --surface-2: #1e2226;
+      --line: #282d32;
+      --muted: #959ba2;
+      --accent: #6fa6cf;
+      --accent-ink: #a3cbe6;
+      --steady: #96a2ae;
+      --steady-ink: #ccd4dc;
+      --t-z2: #6fa6cf;
+      --t-z2-ink: #b6d6ea;
+      --t-longue: #58c188;
+      --t-longue-ink: #a8e5c3;
+      --t-fractionne: #ff8067;
+      --t-fractionne-ink: #ffbdae;
+      --t-seuil: #ffa733;
+      --t-seuil-ink: #ffd39a;
+      --volume: #b07ad0;
+      --range: #b07ad0;
+      --range-ink: #dcc0ec;
+      --zone-5: #b07ad0;
+      --good: #58c188;
+      --warn: #ffa733;
+      --bad: #ff8067;
+      --neutral-state: #868c93;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  /* iOS agrandit le texte automatiquement dans les colonnes étroites (zoom
+     de texte natif Safari), ce qui casse la mise en page sans qu'aucune
+     règle CSS ne soit en cause : jamais reproduit sur PC. */
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { margin: 0; padding: 0; overflow-x: hidden; }
+  /* Safari laisse le style natif (coins arrondis, dégradé) transparaître
+     même par-dessus un fond/bordure personnalisés sans ce reset. */
+  button { -webkit-appearance: none; appearance: none; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--accent); color: #fff; }
+
+  /* Seul écran possible quand `data.json` ne répond pas (ADR-057) : la page
+     n'a strictement rien à montrer sans ses données. */
+  .data-error {
+    padding: 3rem 1.5rem;
+    text-align: center;
+    color: var(--muted);
+  }
+
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; text-wrap: balance; }
+  h1 { font-size: 1.3rem; letter-spacing: 0.01em; }
+  h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  h2 .panel-sub { text-transform: none; letter-spacing: normal; font-weight: 400; margin-left: 0.5em; }
+  code { font-family: var(--font-mono); }
+
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+  a { color: var(--accent); }
+
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    /* `viewport-fit=cover` + barre de statut translucide (voir <head>) :
+       le contenu dessine jusque sous l'encoche/l'île dynamique et la barre
+       d'accueil sans cette marge de sécurité — jamais visible sur PC, qui
+       n'a pas ces zones. */
+    padding: max(20px, env(safe-area-inset-top))
+             max(24px, env(safe-area-inset-right))
+             max(48px, env(safe-area-inset-bottom))
+             max(24px, env(safe-area-inset-left));
+  }
+
+  /* ---------------------------------------------------------- masthead */
+
+  .masthead { margin-bottom: 18px; }
+  .masthead-top {
+    display: flex;
+    /* titre et bandeau de synchro centrés verticalement sur les cadres
+       (prochaine séance, boutons) à droite, plus hauts qu'une ligne de texte */
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding-bottom: 10px;
+  }
+  .masthead-top h1 { flex: 0 0 auto; white-space: nowrap; }
+  /* groupe prochaine-séance + bouton historique : sur PC c'est juste deux
+     voisins de plus dans la même rangée (résultat identique à avant) ;
+     sur mobile, `.masthead-top` passe à la ligne par élément — regrouper
+     les deux ici leur fait partager LEUR PROPRE ligne au lieu que
+     next-session (flex:1) ne prenne toute la largeur à lui seul. */
+  .masthead-actions {
+    display: flex;
+    align-items: stretch;
+    align-self: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 10px;
+  }
+  .masthead-top .btn-history { flex: 0 0 auto; }
+
+  .next-session {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--surface);
+    font-size: 0.85rem;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .next-session .label {
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .next-session .next-session-main {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .next-session .next-session-detail {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+  .freshness-strip {
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .banner {
+    margin-top: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font-size: 0.9rem;
+    background: var(--surface);
+  }
+  .banner strong { font-weight: 600; }
+  .banner-bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
+  .banner-warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
+
+  /* ---------------------------------------------------------- KPIs */
+
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 12px 14px;
+  }
+  .kpi h3 {
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .kpi .value {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    line-height: 1;
+  }
+  .kpi .value small { font-size: 0.95rem; color: var(--muted); font-family: var(--font-body); }
+  .kpi .sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+  .kpi .status { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.15; }
+  .status-good { color: var(--good); }
+  .status-warn { color: var(--warn); }
+  .status-bad { color: var(--bad); }
+  .status-neutral { color: var(--accent); }
+
+  .gauge-track {
+    position: relative;
+    height: 10px;
+    background: var(--surface-2);
+    border-radius: 2px;
+    margin: 8px 0 6px;
+    overflow: visible;
+  }
+  .gauge-fill { position: absolute; inset: 0; width: 0; background: var(--volume); border-radius: 2px; }
+
+  /* ---------------------------------------------------------- layout */
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 14px 16px 16px;
+    margin-bottom: 16px;
+  }
+  .panel > h2 { margin-bottom: 10px; }
+  /* évite qu'un sous-titre long casse au milieu d'un mot dans une colonne
+     étroite (ex. "14" isolé en fin de ligne de titre) : passe à la ligne
+     entière plutôt qu'un retour au milieu du texte. */
+  .panel-zonebars h2 .panel-sub { display: block; margin-top: 2px; }
+
+  .row-cycle-zones {
+    display: grid;
+    grid-template-columns: minmax(640px, 2fr) minmax(240px, 1fr);
+    gap: 16px;
+    align-items: stretch;
+    margin-bottom: 16px;
+  }
+  .row-cycle-zones .panel-cycle { display: flex; flex-direction: column; }
+  .row-cycle-zones .panel,
+  .row-ef-reference .panel { margin-bottom: 0; }
+  .col-zonebars { display: flex; flex-direction: column; gap: 16px; }
+  .kpis-mini { display: flex; flex-direction: column; gap: 12px; }
+  .kpis-mini .kpi { margin-bottom: 0; }
+  .row-ef-reference {
+    display: grid;
+    grid-template-columns: minmax(320px, 1.4fr) minmax(260px, 1fr);
+    gap: 16px;
+    align-items: stretch;
+    margin-bottom: 16px;
+  }
+  /* Les éléments de grille ont `min-width: auto` par défaut : un
+     descendant à largeur intrinsèque large (le calendrier, min-width
+     640px) fait alors déborder toute la cellule de grille, même si ce
+     descendant a lui-même son propre scroll horizontal contenu
+     (`.cal-scroll`). Sans ce reset, ADR-023 : ça ne se voit jamais sur un
+     écran large (la piste `minmax(640px, …)` couvre déjà le besoin), mais
+     ça déborde sur toute la largeur de la page en dessous de 900px. */
+  .row-cycle-zones > *,
+  .row-ef-reference > * {
+    min-width: 0;
+  }
+  @media (max-width: 900px) {
+    .row-cycle-zones, .row-ef-reference { grid-template-columns: 1fr; }
+    /* même souci qu'ailleurs : le sous-titre wrappe au milieu ("17" isolé)
+       une fois la colonne réduite à la largeur mobile plutôt que 640px. */
+    .cycle-nav h2 .panel-sub { display: block; margin-top: 2px; }
+  }
+
+  /* ---------------------------------------------------------- calendar */
+
+  /* Colonne, pas ligne : le nom de la séance ne doit rien porter à sa
+     droite (statut, "prévisionnel"...) — chaque chip prend sa propre
+     rangée. align-items: flex-start pour que les chips gardent leur
+     largeur intrinsèque au lieu de s'étirer en largeur de conteneur. */
+  .chips { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .chip {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 6px;
+    border-radius: 2px;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .chip-type-z2, .chip-type-longue, .chip-type-fractionne, .chip-type-seuil, .chip-type-longue_seuil {
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+  .chip-type-z2 { background: var(--t-z2); }
+  .chip-type-longue { background: var(--t-longue); }
+  .chip-type-fractionne { background: var(--t-fractionne); }
+  .chip-type-seuil { background: var(--t-seuil); }
+  /* Valeur historique (ADR-064 retire la Longue Seuil) — séances déjà
+     jouées avant le changement, jamais réécrites. */
+  .chip-type-longue_seuil { background: var(--t-seuil); }
+  .chip-etat-realisee { background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); }
+  .chip-etat-manquee { background: color-mix(in srgb, var(--bad) 20%, var(--surface)); color: var(--bad); }
+  .chip-etat-retard { background: color-mix(in srgb, var(--warn) 22%, var(--surface)); color: var(--warn); }
+  /* "en attente" / "prévisionnel" : états neutres, pas d'événement à
+     signaler — texte simple, sans cadre, plutôt qu'un chip plein. */
+  .cal-etat-plain { font-size: 0.72rem; color: var(--muted); }
+
+  .cycle-nav { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .cycle-nav h2 { margin: 0; flex: 1; }
+  .cycle-nav-arrow {
+    font-family: var(--font-body);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .cycle-nav-arrow:hover:not(:disabled) { border-color: var(--accent); }
+  .cycle-nav-arrow:disabled { opacity: 0.35; cursor: default; }
+
+  .cal-legend { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+
+  .cycle-volume-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .cycle-volume-control[hidden] { display: none; }
+  .cvc-step {
+    font-family: var(--font-body);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1;
+    width: 26px;
+    height: 26px;
+    cursor: pointer;
+  }
+  .cvc-step:hover { border-color: var(--accent); }
+  .cvc-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    font-weight: 600;
+    min-width: 4.5em;
+    text-align: center;
+  }
+  .cvc-submit {
+    font-family: var(--font-body);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink);
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .cvc-submit:hover:not(:disabled) { border-color: var(--accent); }
+  .cvc-submit:disabled { opacity: 0.55; cursor: default; }
+  .cal-scroll { overflow-x: auto; display: flex; flex-direction: column; flex: 1; }
+  .cal-hdr, .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    min-width: 640px;
+  }
+  .cal-hdr {
+    margin-bottom: 4px;
+    flex: 0 0 auto;
+  }
+  /* le damier grandit avec le cadre (row-cycle-zones en align-items:stretch) :
+     les 2 rangées de la grille se partagent l'espace en trop plutôt que de
+     le laisser vide sous le calendrier. */
+  .cal-grid {
+    flex: 1 1 auto;
+    grid-template-rows: repeat(2, minmax(min-content, 1fr));
+  }
+  .cal-hdr > div {
+    text-align: center;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    padding: 2px 0;
+  }
+  .cal-cell {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-top: 2px solid transparent;
+    border-radius: 2px;
+    min-height: 108px;
+    padding: 6px 7px;
+  }
+  .cal-cell.is-today { border-top-color: var(--volume); }
+  .cal-cell.is-rest { background: transparent; }
+  .cal-cell.is-rest.has-unplanned { background: var(--surface-2); border-style: dashed; }
+  /* Fond très légèrement teinté de la couleur de la séance du jour — même
+     variable --t-* que les chips et les zones FC, très diluée pour rester
+     discrète derrière le texte normal de la cellule. */
+  .cal-cell.type-z2 { background: color-mix(in srgb, var(--t-z2) 8%, var(--surface-2)); }
+  .cal-cell.type-longue { background: color-mix(in srgb, var(--t-longue) 8%, var(--surface-2)); }
+  .cal-cell.type-fractionne { background: color-mix(in srgb, var(--t-fractionne) 8%, var(--surface-2)); }
+  .cal-cell.type-seuil { background: color-mix(in srgb, var(--t-seuil) 8%, var(--surface-2)); }
+  .cal-cell.type-longue_seuil { background: color-mix(in srgb, var(--t-seuil) 8%, var(--surface-2)); }
+  .cal-day-num { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+  .cal-day-num.today { color: var(--volume); font-weight: 700; }
+  /* masqué en grille (l'en-tête LUN/MAR/... au-dessus des colonnes porte
+     déjà le jour) ; réactivé en liste empilée, voir media query plus bas. */
+  .cal-day-weekday {
+    display: none;
+    font-family: var(--font-body);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 0.68rem;
+  }
+  .cal-target { font-size: 0.78rem; font-weight: 600; margin-top: 3px; }
+  .cal-detail { font-size: 0.7rem; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+  .cal-actual {
+    margin-top: 5px;
+    padding-top: 4px;
+    border-top: 1px dashed var(--line);
+    font-size: 0.74rem;
+  }
+  /* En dessous de 640px, la grille à 7 colonnes ne tient jamais sans
+     scroll horizontal (largeur mini 640px, D-021 : les cycles démarrent
+     toujours un lundi, jamais de semaine partielle à afficher). Plutôt
+     que de forcer ce scroll, la semaine devient une liste empilée, un
+     jour par ligne pleine largeur ; chaque cellule porte alors son propre
+     jour (.cal-day-weekday), l'en-tête LUN/MAR/... au-dessus des colonnes
+     n'a plus lieu d'être. */
+  @media (max-width: 640px) {
+    .cal-hdr { display: none; }
+    .cal-grid {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .cal-cell { min-height: 0; }
+    .cal-day-weekday { display: inline; color: var(--muted); margin-right: 6px; }
+  }
+
+  /* ---------------------------------------------------------- charts */
+
+  .chart-block { margin-bottom: 22px; }
+  .chart-block:last-child { margin-bottom: 4px; }
+  .chart-canvas-wrap { position: relative; width: 100%; }
+  canvas { display: block; width: 100%; }
+  .chart-caption { font-size: 0.78rem; color: var(--muted); margin: 6px 0 0; }
+  .chart-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 0.76rem;
+    padding: 5px 8px;
+    border-radius: 3px;
+    line-height: 1.4;
+    white-space: nowrap;
+    transform: translate(-50%, -100%);
+    margin-top: -8px;
+    opacity: 0;
+    transition: opacity 0.08s;
+    z-index: 5;
+  }
+  .chart-tooltip.visible { opacity: 1; }
+  .chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  .zonebar-rows { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+  .zonebar-row { display: flex; align-items: center; gap: 8px; }
+  .zonebar-row-label {
+    flex: 0 0 22px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .zonebar-row-track {
+    flex: 1;
+    height: 14px;
+    background: var(--surface-2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .zonebar-row-fill { display: block; height: 100%; border-radius: 3px; }
+  .zonebar-row-value {
+    flex: 0 0 34px;
+    text-align: right;
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .range-selector { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+  .range-btn {
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .range-btn:hover { color: var(--ink); }
+  /* Mobile uniquement : les boutons de plage se partagent toute la
+     largeur (comme les graphiques juste en dessous) plutôt que de rester
+     groupés à gauche avec du vide à droite. */
+  @media (max-width: 640px) {
+    .range-selector { flex-wrap: nowrap; }
+    .range-btn { flex: 1 1 0; padding-left: 4px; padding-right: 4px; text-align: center; }
+  }
+  .range-btn.active { color: var(--ink); background: var(--surface-2); border-color: var(--muted); }
+  .range-selector.ef-axis-toggle { margin-bottom: 10px; }
+  @media (max-width: 640px) {
+    .range-selector.ef-axis-toggle .range-btn { flex: 0 0 auto; padding-left: 10px; padding-right: 10px; }
+  }
+
+  /* ---------------------------------------------------------- tables */
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  td.num, th.num { text-align: right; padding-right: 4px; }
+  .table-wrap { overflow-x: auto; }
+  .empty-note { color: var(--muted); font-size: 0.85rem; padding: 8px 0; }
+
+  .zone-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-right: 7px;
+    vertical-align: baseline;
+  }
+  /* sous-titre de section dans une table de repères (ex. "Fractionné"
+     avant le détail par distance de répétition) — même style que
+     .reference-grid h3, mais posé comme ligne de table. */
+  tr.table-subhead td {
+    color: var(--muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding-top: 12px;
+  }
+  /* le tableau des repères occupe toute la hauteur du panneau plutôt que
+     de laisser un vide sous la dernière ligne. */
+  .panel-reference { display: flex; flex-direction: column; }
+  .panel-reference .reference-grid { flex: 1 1 auto; align-items: stretch; }
+  .panel-reference .reference-grid > div { display: flex; flex-direction: column; }
+  .panel-reference .reference-grid table { flex: 1 1 auto; height: 100%; }
+  .reference-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .reference-grid h3 {
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 0 0 6px;
+  }
+
+  /* -------------------------------------------------------- calculatrice */
+
+  .panel-calc .range-selector { margin-bottom: 14px; }
+  .calc-field { display: block; margin-bottom: 12px; font-size: 0.85rem; color: var(--muted); }
+  .calc-field[hidden] { display: none; }
+  .calc-field span { display: flex; justify-content: space-between; }
+  .calc-field b { color: var(--ink); }
+  .calc-field input { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); }
+  .calc-result { border-top: 1px solid var(--line); padding-top: 12px; }
+  .calc-session { font-family: var(--font-display); font-size: 1.5rem; }
+  .calc-choices { display: flex; gap: 6px; margin-bottom: 8px; }
+  .calc-choices .range-btn { flex: 1 1 0; padding: 10px 4px; font-size: 0.95rem; text-align: center; }
+  .calc-choices .range-btn.active { border-color: var(--accent); }
+  .calc-detail { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+  .calc-send { display: block; width: 100%; margin-top: 14px; padding: 11px 12px; font-size: 0.9rem; color: var(--ink); border-color: var(--accent); }
+  .calc-next { color: var(--muted); font-size: 0.8rem; margin: 8px 0 0; }
+
+  /* ---------------------------------------------------------- historique */
+
+  .btn-history {
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  .btn-history:hover { color: var(--ink); border-color: var(--accent); }
+  .btn-history:disabled { opacity: 0.55; cursor: default; }
+  .btn-history-icon { display: none; font-size: 1rem; line-height: 1; }
+
+  /* Mobile uniquement : le bouton texte pleine largeur devient une icône
+     carrée à côté de « prochaine séance » plutôt que sa propre ligne en
+     dessous, ce qui remonte le calendrier d'autant. */
+  @media (max-width: 640px) {
+    .btn-history {
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-history-icon { display: block; }
+    .btn-history-label { display: none; }
+  }
+
+  /* Retour d'état du bouton « Mettre à jour ». En bandeau flottant plutôt
+     qu'écrit DANS le bouton : sous 640px le bouton n'affiche plus que son
+     icône (`.btn-history-label { display: none }`), donc tous les messages
+     y étaient invisibles sur téléphone — le bouton semblait ne rien faire. */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 12px);
+    max-width: min(92vw, 420px);
+    padding: 10px 16px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 0.85rem;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 30;
+  }
+  .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+
+  .history-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 20;
+  }
+  .history-backdrop.open { opacity: 1; pointer-events: auto; }
+
+  .history-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 100vh;
+    height: 100dvh; /* iOS : 100vh est calculé sur la hauteur max théorique,
+                       barre d'adresse cachée comprise, et déborde en vrai */
+    width: min(420px, 92vw);
+    background: var(--paper);
+    border-left: 1px solid var(--line);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
+    transform: translateX(100%);
+    transition: transform 0.22s ease;
+    z-index: 21;
+    display: flex;
+    flex-direction: column;
+  }
+  .history-sidebar.open { transform: translateX(0); }
+
+  .history-sidebar-hdr {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 12px 18px;
+    border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  .history-sidebar-hdr h2 { font-size: 0.95rem; margin: 0; text-transform: none; letter-spacing: normal; }
+  .history-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 1rem;
+    cursor: pointer;
+    line-height: 1;
+    padding: 4px;
+  }
+  .history-close:hover { color: var(--ink); }
+
+  .history-list { overflow-y: auto; padding: 14px 18px max(24px, env(safe-area-inset-bottom)); flex: 1; }
+
+  .history-card {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 12px;
+    margin-bottom: 14px;
+    background: var(--surface);
+  }
+  .history-card:last-child { margin-bottom: 0; }
+  .history-title { font-weight: 600; font-size: 0.88rem; }
+  .history-sub { font-size: 0.74rem; color: var(--muted); margin-top: 1px; }
+  .history-map-wrap { margin: 8px 0; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
+  .history-map { display: block; width: 100%; }
+  .history-body { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+  .history-stats {
+    flex: 1 1 50%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 10px;
+    font-size: 0.78rem;
+  }
+  .history-stats .label { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .history-stats .value { font-family: var(--font-display); font-size: 0.95rem; }
+  .history-stats .value-text { font-size: 0.8rem; font-weight: 600; }
+  .history-zonebar-col { flex: 1 1 50%; }
+  .history-zonebar-empty { font-size: 0.68rem; color: var(--muted); }
+  .history-elevation { margin-top: 6px; font-size: 0.68rem; color: var(--muted); }
+  .history-elevation span { font-family: var(--font-mono); color: var(--ink); }
+  .history-blocks { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .history-blocks-title { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+  .history-blocks-title strong { color: var(--ink); }
+  .history-hr { display: block; width: 100%; margin-bottom: 6px; }
+  .history-blocks table { font-size: 0.8rem; }
+  .history-blocks th { font-size: 0.66rem; }
+  .history-blocks th, .history-blocks td { padding: 4px 6px 4px 0; }
+  .history-blocks tr:last-child td { border-bottom: 0; }
+  .history-ef-action { margin-top: 10px; display: flex; justify-content: flex-end; }
+  .history-ef-action .cvc-submit { font-size: 0.74rem; }
+  .zonebar-rows-compact { gap: 4px; margin: 0; }
+  .zonebar-rows-compact .zonebar-row-label { flex-basis: 16px; font-size: 0.62rem; }
+  .zonebar-rows-compact .zonebar-row-track { height: 8px; }
+  .zonebar-rows-compact .zonebar-row-value { flex-basis: 26px; font-size: 0.62rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="masthead-top">
+      <h1>RunDash</h1>
+      <div class="freshness-strip" id="freshness-strip"></div>
+      <div class="masthead-actions">
+        <div class="next-session" id="next-session"></div>
+        <button type="button" class="btn-history" id="sync-now-btn" aria-label="Mettre à jour depuis Garmin">
+          <span class="btn-history-icon" aria-hidden="true">&#8635;</span>
+          <span class="btn-history-label">Mettre à jour</span>
+        </button>
+        <button type="button" class="btn-history" id="history-open-btn" aria-label="Historique des activités">
+          <span class="btn-history-icon" aria-hidden="true">&#9776;</span>
+          <span class="btn-history-label">Historique des activités</span>
+        </button>
+      </div>
+    </div>
+    <div id="banners"></div>
+  </header>
+
+  <main>
+    <div class="row-cycle-zones">
+      <section class="panel panel-cycle">
+        <div class="cycle-nav">
+          <button type="button" class="cycle-nav-arrow" id="cycle-prev-btn" aria-label="Semaine précédente">‹</button>
+          <h2><span id="cycle-heading-label">Cycle actif</span> <span class="panel-sub" id="cycle-range"></span></h2>
+          <button type="button" class="cycle-nav-arrow" id="cycle-next-btn" aria-label="Semaine suivante">›</button>
+        </div>
+        <div class="cal-legend" id="cal-legend"></div>
+        <div class="cycle-volume-control" id="cycle-volume-control" hidden>
+          <span class="cvc-ref" id="cvc-ref"></span>
+          <button type="button" class="cvc-step" id="cvc-minus" aria-label="Diminuer d'1 km">&minus;</button>
+          <span class="cvc-value" id="cvc-value"></span>
+          <button type="button" class="cvc-step" id="cvc-plus" aria-label="Augmenter d'1 km">+</button>
+          <button type="button" class="cvc-submit" id="cvc-submit">Déclarer</button>
+          <span class="cvc-status" id="cvc-status"></span>
+        </div>
+        <div class="cal-scroll">
+          <div class="cal-hdr" id="cal-hdr"></div>
+          <div id="cal-grid" class="cal-grid"></div>
+        </div>
+      </section>
+
+      <div class="col-zonebars">
+        <div class="kpis-mini" id="kpis-cycle-col"></div>
+
+        <section class="panel panel-zonebars">
+          <h2>Répartition par zone FC <span class="panel-sub">14 derniers jours, un cycle complet</span></h2>
+          <div class="zonebar-rows" id="zonebar-rows"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="range-selector" id="range-selector"></div>
+
+    <section class="panel panel-charts">
+      <div class="chart-block">
+        <h2>TSB <span class="panel-sub">fraîcheur (CTL − ATL)</span></h2>
+        <div class="chart-canvas-wrap">
+          <canvas id="chart-tsb" data-height="180"></canvas>
+          <div class="chart-tooltip" id="tooltip-tsb"></div>
+        </div>
+        <div class="chart-legend">
+          <span><i class="legend-swatch" style="background:var(--good)"></i>TSB ≥ 0 (frais)</span>
+          <span><i class="legend-swatch" style="background:var(--bad)"></i>TSB &lt; 0 (fatigué)</span>
+        </div>
+      </div>
+
+    </section>
+
+    <section class="panel panel-charts">
+      <div class="chart-block">
+        <h2>Volume hebdomadaire</h2>
+        <div class="chart-canvas-wrap">
+          <canvas id="chart-volume" data-height="170"></canvas>
+          <div class="chart-tooltip" id="tooltip-volume"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="row-ef-reference">
+      <section class="panel panel-charts">
+        <div class="chart-block">
+          <h2>Efficiency Factor <span class="panel-sub">puissance / (FC − FC repos)</span></h2>
+          <div class="range-selector ef-axis-toggle" id="ef-axis-toggle">
+            <button type="button" class="range-btn active" data-axe="seances">Par séance</button>
+            <button type="button" class="range-btn" data-axe="jours">Par jour</button>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-ef" data-height="260"></canvas>
+            <div class="chart-tooltip" id="tooltip-ef"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-reference">
+        <h2>Repères physiologiques</h2>
+        <div class="reference-grid">
+          <div>
+            <table id="hr-zones-table">
+              <thead><tr><th>Zone</th><th class="num">bpm</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div>
+            <table id="pace-zones-table">
+              <thead><tr><th>Effort</th><th class="num">Allure /km</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel panel-calc" id="calc" hidden>
+      <h2>Calculatrice de séance</h2>
+      <div class="range-selector" id="calc-mode">
+        <button type="button" class="range-btn active" data-mode="fractionne">Fractionné</button>
+        <button type="button" class="range-btn" data-mode="seuil">Seuil</button>
+      </div>
+      <label class="calc-field" id="calc-distance-field">
+        <span>Distance <b id="calc-distance-value"></b></span>
+        <input type="range" id="calc-distance" min="0" step="1">
+      </label>
+      <label class="calc-field">
+        <span>Difficulté <b id="calc-score-value"></b></span>
+        <input type="range" id="calc-score" min="10" max="100" step="5">
+      </label>
+      <div class="calc-result" aria-live="polite">
+        <div class="calc-session" id="calc-session"></div>
+        <div class="calc-choices" id="calc-choices"></div>
+        <div class="calc-detail" id="calc-detail"></div>
+      </div>
+      <button type="button" class="range-btn calc-send" id="calc-send">Envoyer sur la montre</button>
+      <p class="calc-next" id="calc-next"></p>
+    </section>
+  </main>
+</div>
+
+<div class="history-backdrop" id="history-backdrop"></div>
+<aside class="history-sidebar" id="history-sidebar" aria-hidden="true">
+  <div class="history-sidebar-hdr">
+    <h2>Historique des activités</h2>
+    <button type="button" class="history-close" id="history-close-btn" aria-label="Fermer">✕</button>
+  </div>
+  <div class="history-list" id="history-list"></div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="dashboard-data" type="application/json">null</script>
+<script>
+(async function () {
+  "use strict";
+
+  // Deux provenances possibles (ADR-057) : embarquées dans le fichier local
+  // (`coach dashboard`, ouvert en file:// où aucun fetch ne passerait), ou
+  // chargées depuis `data.json` sur le site publié, que Netlify relaie
+  // depuis GitHub Pages (ADR-082).
+  // Déclaré AVANT l'appel qui le lit : `chargerDonnees` est hissée, mais un
+  // `const` reste en zone morte tant que sa ligne n'a pas été exécutée —
+  // le placer sous l'appel lèverait un ReferenceError qui ferait échouer
+  // toute la page en silence.
+  //
+  // `data.json` est relayé par Netlify vers l'hôte des données ; l'adresse
+  // directe sert de repli. C'est le seul maillon d'ADR-057 qu'on ne peut
+  // pas éprouver avant de déployer — si la règle de proxy ne prenait pas,
+  // le repli évite d'avoir à redéployer pour corriger (GitHub Pages répond
+  // en `Access-Control-Allow-Origin: *`, la requête directe passe).
+  const SOURCES_DONNEES = [
+    "data.json",
+    "https://julienpatron.github.io/rundash-data/dashboard-data.json",
+  ];
+
+  const DATA = await chargerDonnees();
+  if (DATA === null) return;
+
+  // Date du LECTEUR, jamais `DATA.today` (date de GÉNÉRATION de la payload).
+  // Le site n'est republié que quand le cycle trouve du neuf : un lundi sans
+  // activité, la payload date encore de dimanche. Le repère « aujourd'hui »
+  // du calendrier restait alors bloqué sur la veille (constaté le
+  // 2026-08-24). Tout ce qui est relatif à maintenant se calcule à la
+  // lecture — ce que `dashboard.py` visait déjà en exposant la date brute.
+  const TODAY = dateLocaleIso(new Date());
+
+  // Déclaration de fonction (hissée), pas une const : elle est appelée
+  // au-dessus de sa propre ligne.
+  function dateLocaleIso(d) {
+    const mois = String(d.getMonth() + 1).padStart(2, "0");
+    const jour = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${mois}-${jour}`;
+  }
+
+  async function chargerDonnees() {
+    const embarquees = JSON.parse(
+      document.getElementById("dashboard-data").textContent
+    );
+    if (embarquees) return embarquees;
+    for (const url of SOURCES_DONNEES) {
+      try {
+        // `no-cache` plutôt que `no-store` : on revalide à chaque chargement
+        // (l'hôte des données annonce 10 min de cache), mais la réponse
+        // reste stockable — c'est elle que le service worker rejoue hors
+        // ligne.
+        const reponse = await fetch(url, { cache: "no-cache" });
+        if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
+        return await reponse.json();
+      } catch (err) {
+        console.warn(`dashboard: ${url} injoignable`, err);
+      }
+    }
+    console.error("dashboard: aucune source de données n'a répondu");
+    document.body.innerHTML =
+      '<p class="data-error">Données indisponibles.<br>' +
+      "Vérifie la connexion, puis recharge la page.</p>";
+    return null;
+  }
+
+  // Une section (un graphique, un panneau) ne doit jamais en bloquer une
+  // autre : la page est régénérée sans supervision entre deux visites, une
+  // donnée inattendue dans UNE série ne doit pas faire disparaître le reste.
+  function safely(label, fn) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`dashboard: échec du rendu « ${label} »`, err);
+    }
+  }
+
+  // ------------------------------------------------------------ formatting
+
+  const SESSION_TYPE_LABEL = {
+    z2: "Z2",
+    fractionne: "Fractionné",
+    longue: "Longue",
+    seuil: "Seuil",
+    // Valeur historique (ADR-064 retire la Longue Seuil) — séances déjà
+    // jouées avant le changement, jamais réécrites.
+    longue_seuil: "Longue Seuil",
+  };
+  // Légende du calendrier (cycle actif + prévisionnel) : seulement les
+  // types qu'un cycle peut encore recevoir — jamais 'longue_seuil', qui ne
+  // peut plus apparaître que dans l'historique (Object.entries la
+  // laisserait sinon polluer la légende à chaque cycle, pour toujours).
+  const LEGEND_TYPES = ["z2", "fractionne", "seuil", "longue"];
+
+  const MOIS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+  function parseISODate(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function fmtDateLabel(iso) {
+    const d = parseISODate(iso);
+    return `${d.getDate()} ${MOIS_FR[d.getMonth()]}`;
+  }
+
+  const JOURS_SEMAINE_LONG_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+
+  function weekdayLabel(iso) {
+    const jsDay = parseISODate(iso).getDay(); // 0=dim..6=sam
+    return JOURS_SEMAINE_LONG_FR[(jsDay + 6) % 7];
+  }
+
+  function daysBetween(a, b) {
+    return Math.round((parseISODate(b) - parseISODate(a)) / 86400000);
+  }
+
+  function fmtKm(m, digits) {
+    if (m === null || m === undefined) return "n/d";
+    return (m / 1000).toFixed(digits === undefined ? 1 : digits);
+  }
+
+  function fmtPace(secPerKm) {
+    if (secPerKm === null || secPerKm === undefined) return "n/d";
+    const s = Math.round(secPerKm);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}/km`;
+  }
+
+  function fmtDuration(sec) {
+    if (sec === null || sec === undefined) return "n/d";
+    const s = Math.round(sec);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function fmtNum(v, digits) {
+    if (v === null || v === undefined) return "n/d";
+    return Number(v).toFixed(digits === undefined ? 1 : digits);
+  }
+
+  let minuteurToast = null;
+  function toast(message, ms) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add("visible");
+    clearTimeout(minuteurToast);
+    minuteurToast = setTimeout(() => el.classList.remove("visible"), ms || 4500);
+  }
+
+  // Déclenchement du cycle GitHub Actions (ADR-044), partagé par le bouton
+  // "Mettre à jour" et le contrôle ± km "cycle suivant" (ADR-048) — même
+  // jeton, même endpoint, jamais dupliqué entre les deux.
+  //
+  // Le jeton GitHub (portée `actions: write`, ce seul dépôt) n'est JAMAIS
+  // écrit dans cette page publiée : demandé une fois via `prompt()`, gardé
+  // uniquement dans le `localStorage` du navigateur de qui clique.
+  const GITHUB_OWNER = "JulienPatron";
+  const GITHUB_REPO = "Running-App";
+  const WORKFLOW_FILE = "sync.yml";
+  const CLE_JETON = "rundash_gh_pat";
+
+  function githubToken() {
+    let t = localStorage.getItem(CLE_JETON);
+    if (t) return t;
+    t = prompt(
+      "Jeton GitHub (fine-grained, portée Actions: write, limité à ce dépôt).\n" +
+        "Généré une fois sur github.com → Settings → Developer settings → " +
+        "Fine-grained tokens. Gardé uniquement sur cet appareil."
+    );
+    if (t) localStorage.setItem(CLE_JETON, t.trim());
+    return t ? t.trim() : null;
+  }
+
+  async function postWorkflowDispatch(token, inputs) {
+    try {
+      const reponse = await fetch(
+        `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+          },
+          body: JSON.stringify({ ref: "main", inputs }),
+        }
+      );
+      if (reponse.status === 401 || reponse.status === 403) {
+        localStorage.removeItem(CLE_JETON);
+      }
+      return reponse.status;
+    } catch {
+      return "network";
+    }
+  }
+
+  // Palette partagée entre la barre de répartition FC (dashboard) et les
+  // mini-barres de zone du panneau Historique — une seule échelle de
+  // couleur pour « répartition par zone » dans tout le tableau de bord.
+  const ZONE_COLORS = ["var(--t-longue)", "var(--t-z2)", "var(--t-seuil)", "var(--t-fractionne)", "var(--zone-5)"];
+
+  function zoneBarRowsHtml(zonePcts) {
+    return [1, 2, 3, 4, 5]
+      .map((n) => {
+        const pct = zonePcts[n - 1] || 0;
+        return `
+          <div class="zonebar-row">
+            <span class="zonebar-row-label">Z${n}</span>
+            <div class="zonebar-row-track">
+              <div class="zonebar-row-fill" style="width:${pct}%;background:${ZONE_COLORS[n - 1]}"></div>
+            </div>
+            <span class="zonebar-row-value">${fmtNum(pct, 0)}%</span>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function hrZoneInfo(zone) {
+    return (DATA.hr_zones || []).find((z) => z.zone === zone) || null;
+  }
+
+  function hrZoneLabel(zone) {
+    const z = hrZoneInfo(zone);
+    if (!z) return zone === null || zone === undefined ? "n/d" : `Z${zone}`;
+    return `Z${zone} (${z.bpm_min}-${z.bpm_max} bpm)`;
+  }
+
+  // ------------------------------------------------------------ masthead
+
+  // prochaine séance — la première encore "planned", aujourd'hui/à venir en
+  // priorité ; à défaut (toutes en retard) la plus ancienne encore en
+  // attente plutôt que rien afficher.
+  safely("prochaine séance", function () {
+    const el = document.getElementById("next-session");
+    const sessions = (DATA.cycle && DATA.cycle.sessions) || [];
+    const next =
+      sessions.find((s) => s.status === "planned" && s.planned_date >= TODAY) ||
+      sessions.find((s) => s.status === "planned");
+
+    if (!next) {
+      const msg =
+        DATA.config && DATA.config.program_start_date > TODAY
+          ? `le programme démarre le ${fmtDateLabel(DATA.config.program_start_date)}`
+          : `lancer <code>coach plan</code>`;
+      el.innerHTML = `<span class="label">Prochaine séance</span> aucune : ${msg}.`;
+      return;
+    }
+
+    let quand;
+    if (next.planned_date === TODAY) quand = "aujourd'hui";
+    else if (next.planned_date < TODAY) quand = `${weekdayLabel(next.planned_date)} (en retard)`;
+    else if (daysBetween(TODAY, next.planned_date) === 1) quand = "demain";
+    else quand = weekdayLabel(next.planned_date);
+
+    const detail = sessionStructureDetail(next);
+    el.innerHTML =
+      `<span class="label">Prochaine séance</span>` +
+      `<span class="chip chip-type-${next.session_type}">${SESSION_TYPE_LABEL[next.session_type] || next.session_type}</span>` +
+      `<span class="next-session-main"><strong>${quand}</strong> · ${sessionTargetLine(next)}</span>` +
+      (detail ? `<span class="next-session-detail">${detail}</span>` : "");
+  });
+
+  // Bouton "Mettre à jour" — déclenche le cycle GitHub Actions (ADR-044,
+  // coach.ci_sync) à la demande, sans passer par le PC. Déclenche le MÊME
+  // workflow que le cron (`--force` en plus, pour mettre à jour même si la
+  // détection ne trouve rien de neuf). Le HTML servi ne contient aucun
+  // secret même si la page est publique et sans authentification
+  // (ADR-039) : voir `githubToken`/`postWorkflowDispatch` ci-dessus.
+  // Horodatage de la dernière publication, lu dans `status.json` (2 Ko, le
+  // fichier du widget). `cache: "reload"` et pas "no-cache" : l'hôte des
+  // données annonce 10 min de cache et Netlify les relaie telles quelles —
+  // une simple revalidation pourrait servir une copie d'il y a 10 minutes
+  // et faire manquer la mise à jour qu'on attend justement.
+  async function dernierePublication() {
+    try {
+      const r = await fetch("status.json", { cache: "reload" });
+      if (!r.ok) return null;
+      return (await r.json()).generated_at || null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Attend que le cycle ait republié, puis recharge la page. Sans ça, le
+  // bouton ne faisait que LANCER le cycle : la page continuait d'afficher
+  // les anciennes données indéfiniment, et il fallait deviner quand
+  // recharger — un cycle en échec étant indiscernable d'un cycle lent.
+  const SONDAGE_MS = 15000;
+  const ATTENTE_MAX_MS = 8 * 60 * 1000;
+
+  async function attendreLaMiseAJour(reference) {
+    const limite = Date.now() + ATTENTE_MAX_MS;
+    while (Date.now() < limite) {
+      await new Promise((r) => setTimeout(r, SONDAGE_MS));
+      const actuel = await dernierePublication();
+      if (actuel && actuel !== reference) {
+        toast("Mise à jour reçue — rechargement…", 4000);
+        setTimeout(() => location.reload(), 800);
+        return;
+      }
+    }
+    toast(
+      "Toujours rien après 8 min — le cycle a peut-être échoué. " +
+        "Regarde l'onglet Actions sur GitHub.",
+      9000
+    );
+  }
+
+  safely("bouton mise à jour", function () {
+    const btn = document.getElementById("sync-now-btn");
+    if (!btn) return;
+
+    const CLE_DERNIER_CLIC = "rundash_sync_last_click";
+    const COOLDOWN_MS = 3 * 60 * 1000; // 3 min : évite le spam de clics
+
+    async function declencher() {
+      const t = githubToken();
+      if (!t) return;
+
+      const dernier = Number(localStorage.getItem(CLE_DERNIER_CLIC) || 0);
+      if (Date.now() - dernier < COOLDOWN_MS) {
+        const reste = Math.ceil((COOLDOWN_MS - (Date.now() - dernier)) / 60000);
+        toast(`Déjà lancé — réessayer dans ${reste} min`);
+        return;
+      }
+
+      btn.disabled = true;
+      toast("Lancement…");
+      // Relevé AVANT le dispatch : c'est la référence à laquelle comparer
+      // pour savoir que la nouvelle publication est arrivée.
+      const reference = await dernierePublication();
+      const status = await postWorkflowDispatch(t, { force: "true" });
+      if (status === 204) {
+        localStorage.setItem(CLE_DERNIER_CLIC, String(Date.now()));
+        if (reference) {
+          toast("Lancé — la page se mettra à jour toute seule", 6000);
+          attendreLaMiseAJour(reference);
+        } else {
+          // Sans référence lisible, impossible de détecter l'arrivée de la
+          // nouvelle version : on le dit plutôt que de sonder dans le vide.
+          toast("Lancé — recharge la page dans ~2 min", 7000);
+        }
+      } else if (status === 401 || status === 403) {
+        toast("Jeton GitHub refusé");
+      } else if (status === "network") {
+        toast("Erreur réseau — pas de connexion ?");
+      } else {
+        toast(`Échec du lancement (${status})`);
+      }
+      setTimeout(() => {
+        btn.disabled = false;
+      }, 5000);
+    }
+
+    btn.addEventListener("click", declencher);
+  });
+
+  // freshness strip — statut compact, à hauteur du titre
+  safely("fraîcheur", function () {
+    const el = document.getElementById("freshness-strip");
+    const sources = DATA.freshness || [];
+    if (!sources.length) {
+      el.innerHTML = `<span class="status-warn">Synchro inconnue</span>`;
+      return;
+    }
+    const failed = sources.filter((s) => s.consecutive_failures > 0);
+    el.innerHTML = failed.length
+      ? `<span class="status-bad">Échec sync : ${failed.map((s) => s.source).join(", ")}</span>`
+      : `<span class="status-good">Synchro OK</span>`;
+  });
+
+  // banners
+  safely("bandeaux", function () {
+    const el = document.getElementById("banners");
+    const banners = [];
+
+    (DATA.freshness || []).forEach((s) => {
+      if (s.consecutive_failures > 0) {
+        banners.push(
+          `<div class="banner banner-bad"><strong>${s.source}</strong> : ${s.consecutive_failures} échec(s) ` +
+            `consécutif(s)${s.last_error ? " : " + s.last_error : ""}.</div>`
+        );
+      }
+    });
+
+    if (DATA.cycle && DATA.cycle.sessions) {
+      const late = DATA.cycle.sessions.filter((s) => s.status === "planned" && s.planned_date < TODAY);
+      if (late.length) {
+        banners.push(
+          `<div class="banner banner-warn"><strong>${late.length} séance(s)</strong> passée(s) en attente du ` +
+            `prochain <code>coach poll</code> (rattachement/manque automatique).</div>`
+        );
+      }
+    }
+
+    // `<=` et non `<` (ADR-064) : target_km est désormais le RÉALISÉ
+    // (post-clamp par allocate_cycle_volume), qui ne peut plus jamais
+    // tomber SOUS son propre plancher — la Longue absorbe jusqu'à 0 puis
+    // s'arrête. Quand le cycle franchit son plancher, la semaine tombe
+    // exactement DESSUS, jamais dessous.
+    const semaine = DATA.current_week;
+    if (semaine && semaine.structural_floor_km != null && semaine.target_km <= semaine.structural_floor_km) {
+      banners.push(
+        `<div class="banner banner-warn">Cible de la semaine (<strong>${fmtNum(semaine.target_km, 1)} km</strong>) ` +
+          `sous son plancher structurel (${fmtNum(semaine.structural_floor_km, 1)} km) : la séance longue ne pourra ` +
+          `pas absorber tout l'écart.</div>`
+      );
+    }
+
+    el.innerHTML = banners.join("");
+  });
+
+  // ------------------------------------------------------------ KPIs
+
+  // Partagé avec le graphique EF (courbe colorée selon ce même statut) :
+  // une seule fonction pour que les deux ne puissent pas diverger.
+  function efTrendSeverity(trend) {
+    return trend === "en hausse" ? "good" : trend === "en baisse" ? "bad" : "neutral";
+  }
+
+  safely("indicateurs", function () {
+    const cycleColEl = document.getElementById("kpis-cycle-col");
+    const cycleColCards = [];
+
+    // Les bandes de TSB et les tendances CTL/EF ne sont PLUS classées ici
+    // (ADR-039) : c'était un jugement à seuils, pas du formatage, et le
+    // widget iPhone doit afficher exactement les mêmes libellés. Elles
+    // arrivent déjà classées dans DATA.status (metrics/status.py, testé).
+    // Ici on ne fait plus que présenter.
+    const STATUS = DATA.status || {};
+
+    const ef = STATUS.ef;
+    if (ef && ef.trend) {
+      const trendLabel = ef.trend.charAt(0).toUpperCase() + ef.trend.slice(1);
+      // metrics/status.py refuse volontairement un jugement bien/mal sur ce
+      // sens (une EF qui baisse peut être fatigue ou sortie chaude mal
+      // corrigée) — coloration demandée explicitement par l'utilisateur en
+      // connaissance de cause, uniquement à l'affichage.
+      const trendSeverity = efTrendSeverity(ef.trend);
+      cycleColCards.push(`
+        <div class="kpi">
+          <h3>Efficiency Factor</h3>
+          <div class="status status-${trendSeverity}">${trendLabel}</div>
+        </div>`);
+    } else {
+      cycleColCards.push(`<div class="kpi"><h3>Efficiency Factor</h3><div class="sub">Pas assez de séances éligibles.</div></div>`);
+    }
+
+    const load = STATUS.load;
+    if (load) {
+      cycleColCards.push(`
+        <div class="kpi">
+          <h3>Charge</h3>
+          <div class="status status-${load.tsb_severity}">${load.tsb_label}</div>
+        </div>`);
+    } else {
+      cycleColCards.push(`<div class="kpi"><h3>Charge</h3><div class="sub">Pas encore de recalcul (<code>coach recompute</code>).</div></div>`);
+    }
+
+    const cw = DATA.current_week;
+    if (cw && cw.target_km == null) {
+      // Volume hebdomadaire en pause (ADR-070) : le réalisé seul, sans jauge.
+      cycleColCards.push(`
+        <div class="kpi">
+          <h3>Semaine en cours</h3>
+          <div class="value num">${fmtNum(cw.actual_km || 0)} <small>km</small></div>
+        </div>`);
+    } else if (cw) {
+      const target = cw.target_km || 0;
+      const actual = cw.actual_km || 0;
+      const scale = Math.max(target, actual, 1);
+      const pctActual = Math.min(100, (actual / scale) * 100);
+      let proposal = "";
+      if (cw.proposal_status === "pending") {
+        proposal = `<div class="sub" style="color:var(--warn)">Baisse de cible proposée : ${fmtNum(cw.proposed_km)} km (en attente)</div>`;
+      }
+      cycleColCards.push(`
+        <div class="kpi">
+          <h3>Semaine en cours</h3>
+          <div class="value num">${fmtNum(actual)} <small>/ ${fmtNum(target)} km</small></div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:${pctActual}%"></div>
+          </div>
+          ${proposal}
+        </div>`);
+    } else {
+      const msg = DATA.config && DATA.config.program_start_date > TODAY
+        ? `Le programme démarre le ${fmtDateLabel(DATA.config.program_start_date)}.`
+        : `Lancer <code>coach plan</code>.`;
+      cycleColCards.push(`<div class="kpi"><h3>Semaine en cours</h3><div class="sub">Pas encore de cible cette semaine : ${msg}</div></div>`);
+    }
+
+    cycleColEl.innerHTML = cycleColCards.join("");
+  });
+
+  // ------------------------------------------------------------ cycle : calendrier
+
+  const JOURS_SEMAINE_FR = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+  // Abréviation du jour intégrée à chaque cellule (masquée en grille, où
+  // l'en-tête LUN/MAR/... au-dessus des colonnes suffit déjà) : sert
+  // uniquement à la liste empilée en dessous de 640px (pas de colonnes,
+  // donc pas d'en-tête, chaque ligne doit porter son propre jour).
+  function dayNumHtml(iso, isToday) {
+    const jsDay = parseISODate(iso).getDay(); // 0=dim..6=sam
+    const weekday = JOURS_SEMAINE_FR[(jsDay + 6) % 7];
+    return (
+      `<div class="cal-day-num${isToday ? " today" : ""}">` +
+      `<span class="cal-day-weekday">${weekday}</span> ${parseISODate(iso).getDate()}</div>`
+    );
+  }
+
+  function blockSummary(block) {
+    const distPart = block.distance_m ? `${block.distance_m >= 1000 ? (block.distance_m / 1000) + " km" : block.distance_m + " m"}` : fmtDuration(block.duration_s);
+    const allure = `${distPart} à ${fmtPace(block.pace_s_km_min)}-${fmtPace(block.pace_s_km_max).replace("/km", "")}`;
+    // un seul bloc de Seuil (ADR-076) : ni répétition ni récupération
+    if (block.reps === 1) return allure;
+    return `${block.reps} × ${allure}, récup ${fmtDuration(block.recovery_s)}`;
+  }
+
+  function sessionTargetLine(s) {
+    if (s.session_type === "z2" || s.session_type === "longue") {
+      // Longue sans distance depuis ADR-070 : choisie le jour même.
+      const dist = s.target_distance_m ? `${fmtKm(s.target_distance_m)} km` : "distance libre";
+      return `${dist} · ${hrZoneLabel(s.target_hr_zone)}`;
+    }
+    // fractionné / seuil : allure de référence + structure
+    return `${fmtKm(s.target_distance_m)} km · ${fmtPace(s.target_pace_s_km)}`;
+  }
+
+  function sessionStructureDetail(s) {
+    const st = s.structure_json;
+    if (!st) return "";
+    const parts = [];
+    (st.blocks || []).forEach((b) => parts.push(blockSummary(b)));
+    if (st.fill === "z2") parts.push("complément en Z2");
+    return parts.join(" · ");
+  }
+
+  function dateRangeInclusive(startIso, endIso) {
+    const out = [];
+    const end = parseISODate(endIso);
+    for (let d = parseISODate(startIso); d <= end; d.setDate(d.getDate() + 1)) {
+      out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+    }
+    return out;
+  }
+
+  function sessionCellContent(s, terciles) {
+    const late = s.status === "planned" && s.planned_date < TODAY;
+    let etatChip;
+    if (s.status === "completed") etatChip = '<span class="chip chip-etat-realisee">réalisée</span>';
+    else if (s.status === "missed") etatChip = '<span class="chip chip-etat-manquee">manquée</span>';
+    else if (late) etatChip = '<span class="chip chip-etat-retard">à traiter</span>';
+    else etatChip = '<span class="cal-etat-plain">en attente</span>';
+
+    const chips = [`<span class="chip chip-type-${s.session_type}">${SESSION_TYPE_LABEL[s.session_type] || s.session_type}</span>`, etatChip];
+
+    let body = `<div class="chips">${chips.join("")}</div>`;
+    body += `<div class="cal-target">${sessionTargetLine(s)}</div>`;
+    const detail = sessionStructureDetail(s);
+    if (detail) body += `<div class="cal-detail">${detail}</div>`;
+
+    if (s.status === "completed") {
+      const bits = [`${fmtKm(s.actual_distance_m)} km`];
+      if (s.actual_avg_hr) bits.push(`FC moy ${s.actual_avg_hr}`);
+      if (s.trimp !== null && s.trimp !== undefined) bits.push(`TRIMP ${trimpQualitativeLabel(s.trimp, terciles)}`);
+      if (s.hr_coverage_ok === 0) bits.push("couv. FC insuffisante");
+      body += `<div class="cal-actual">${bits.join(" · ")}</div>`;
+    }
+    return body;
+  }
+
+  function unplannedCellContent(activity, terciles) {
+    const bits = [`${fmtNum(activity.km, 1)} km`];
+    if (activity.trimp !== null && activity.trimp !== undefined) bits.push(`TRIMP ${trimpQualitativeLabel(activity.trimp, terciles)}`);
+    return (
+      '<span class="chip" style="background:var(--surface);color:var(--neutral-state);">hors plan</span>' +
+      `<div class="cal-target">${bits.join(" · ")}</div>`
+    );
+  }
+
+  // Le calendrier montre UNE semaine à la fois (demande explicite) : les
+  // flèches parcourent les 2 semaines du cycle actif puis les 2 du cycle
+  // suivant (prévisionnel).
+  function isoPlusDays(iso, n) {
+    const d = parseISODate(iso);
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function renderCycle(weekOffset) {
+    const rangeEl = document.getElementById("cycle-range");
+    const legendEl = document.getElementById("cal-legend");
+    const hdrEl = document.getElementById("cal-hdr");
+    const gridEl = document.getElementById("cal-grid");
+
+    document.getElementById("cycle-volume-control").hidden = true;
+
+    if (!DATA.cycle) {
+      rangeEl.textContent = "";
+      legendEl.innerHTML = "";
+      hdrEl.innerHTML = "";
+      gridEl.innerHTML = '<p class="empty-note">Aucun cycle actif : lancer <code>coach plan</code>.</p>';
+      return;
+    }
+    hdrEl.innerHTML = JOURS_SEMAINE_FR.map((j) => `<div>${j}</div>`).join("");
+    const weekStart = isoPlusDays(DATA.cycle.start_date, 7 * weekOffset);
+    const weekEnd = isoPlusDays(weekStart, 6);
+    rangeEl.textContent = `${fmtDateLabel(weekStart)} → ${fmtDateLabel(weekEnd)}`;
+    legendEl.innerHTML = LEGEND_TYPES
+      .map((type) => `<span class="chip chip-type-${type}">${SESSION_TYPE_LABEL[type]}</span>`)
+      .join("");
+
+    const sessionByDate = new Map(DATA.cycle.sessions.map((s) => [s.planned_date, s]));
+    const unplannedByDate = new Map((DATA.unplanned || []).map((a) => [a.activity_date, a]));
+    // Même distribution que le panneau Historique (D-013 : jamais un seuil
+    // absolu, toujours la propre distribution de l'athlète) — comparable
+    // partout dans le tableau de bord, pas une échelle par panneau.
+    const terciles = computeTrimpTerciles(DATA.activities_history || []);
+
+    gridEl.innerHTML = dateRangeInclusive(weekStart, weekEnd)
+      .map((iso) => {
+        const isToday = iso === TODAY;
+        const session = sessionByDate.get(iso);
+        const unplanned = !session ? unplannedByDate.get(iso) : null;
+        const classes = ["cal-cell"];
+        if (isToday) classes.push("is-today");
+        if (!session) classes.push("is-rest");
+        if (unplanned) classes.push("has-unplanned");
+        if (session) classes.push(`type-${session.session_type}`);
+
+        const dayNum = dayNumHtml(iso, isToday);
+        let content = "";
+        if (session) content = sessionCellContent(session, terciles);
+        else if (unplanned) content = unplannedCellContent(unplanned, terciles);
+
+        return `<div class="${classes.join(" ")}">${dayNum}${content}</div>`;
+      })
+      .join("");
+  }
+
+  // ---------- cycle suivant (prévisionnel, calendrier avec flèches) ----------
+  //
+  // Le cycle suivant n'existe pas en base (il n'est créé qu'une fois le
+  // cycle actif terminé, D-021) : DATA.cycle_forecast est une prévision
+  // calculée à la génération, jamais figée. Pas de statut (réalisée/
+  // manquée/en attente — rien ne s'est encore produit), pas de distance
+  // par séance (dépendrait d'un tirage de variant Fractionné qui n'a pas
+  // encore eu lieu) : seuls les types de séance (déterministes) et le
+  // kilométrage hebdo prévisionnel sont affichés.
+
+  function forecastCellContent(sessionType) {
+    return (
+      `<div class="chips"><span class="chip chip-type-${sessionType}">` +
+      `${SESSION_TYPE_LABEL[sessionType] || sessionType}</span>` +
+      `<span class="cal-etat-plain">prévisionnel</span></div>`
+    );
+  }
+
+  function renderCycleForecast(weekOffset) {
+    const rangeEl = document.getElementById("cycle-range");
+    const legendEl = document.getElementById("cal-legend");
+    const hdrEl = document.getElementById("cal-hdr");
+    const gridEl = document.getElementById("cal-grid");
+
+    const forecast = DATA.cycle_forecast;
+    if (!forecast) {
+      rangeEl.textContent = "";
+      legendEl.innerHTML = "";
+      hdrEl.innerHTML = "";
+      gridEl.innerHTML = '<p class="empty-note">Pas de cycle actif à partir duquel projeter.</p>';
+      document.getElementById("cycle-volume-control").hidden = true;
+      return;
+    }
+
+    hdrEl.innerHTML = JOURS_SEMAINE_FR.map((j) => `<div>${j}</div>`).join("");
+    const weekStart = isoPlusDays(forecast.start_date, 7 * weekOffset);
+    const weekEnd = isoPlusDays(weekStart, 6);
+    rangeEl.textContent = `${fmtDateLabel(weekStart)} → ${fmtDateLabel(weekEnd)} (prévisionnel)`;
+    legendEl.innerHTML = LEGEND_TYPES
+      .map((type) => `<span class="chip chip-type-${type}">${SESSION_TYPE_LABEL[type]}</span>`)
+      .join("");
+
+    const sessionByDate = new Map(forecast.sessions.map((s) => [s.planned_date, s.session_type]));
+    gridEl.innerHTML = dateRangeInclusive(weekStart, weekEnd)
+      .map((iso) => {
+        const sessionType = sessionByDate.get(iso);
+        const classes = ["cal-cell"];
+        if (!sessionType) classes.push("is-rest");
+        else classes.push(`type-${sessionType}`);
+        const dayNum = dayNumHtml(iso, false);
+        const content = sessionType ? forecastCellContent(sessionType) : "";
+        return `<div class="${classes.join(" ")}">${dayNum}${content}</div>`;
+      })
+      .join("");
+
+    renderCycleVolumeControl(forecast);
+  }
+
+  // ---------- contrôle ± km "cycle suivant" (ADR-048) ----------
+  //
+  // Affiche le total du cycle EN COURS (0 % appliqué) comme référence, et
+  // une cible ajustable par pas d'1 km — jamais un %, plus lisible que de
+  // taper un pourcentage à la main. "Déclarer" convertit en % au moment de
+  // l'envoi (`coach cycle-volume`, seule unité que la base connaît) et
+  // déclenche le MÊME workflow que "Mettre à jour", mais sans `force` : ne
+  // fait qu'écrire la déclaration, ne force pas un recalcul/publication
+  // immédiat (coûterait des minutes Actions/crédit Netlify pour un simple
+  // changement d'intention, ADR-044).
+  let cvcProposedKm = null;
+
+  function renderCycleVolumeControl(forecast) {
+    const el = document.getElementById("cycle-volume-control");
+    if (forecast.previous_total_km == null || !forecast.weeks || forecast.weeks.length !== 2) {
+      el.hidden = true;
+      return;
+    }
+    if (cvcProposedKm === null) {
+      cvcProposedKm = forecast.weeks[0].forecast_km + forecast.weeks[1].forecast_km;
+    }
+    document.getElementById("cvc-ref").textContent =
+      `Cycle en cours : ${fmtNum(forecast.previous_total_km, 1)} km · prochain :`;
+    document.getElementById("cvc-value").textContent = `${fmtNum(cvcProposedKm, 1)} km`;
+    document.getElementById("cvc-status").textContent = "";
+    el.hidden = false;
+  }
+
+  safely("contrôle volume cycle suivant", function () {
+    const minusBtn = document.getElementById("cvc-minus");
+    const plusBtn = document.getElementById("cvc-plus");
+    const submitBtn = document.getElementById("cvc-submit");
+    const valueEl = document.getElementById("cvc-value");
+    const statusEl = document.getElementById("cvc-status");
+    if (!minusBtn || !plusBtn || !submitBtn) return;
+
+    minusBtn.addEventListener("click", () => {
+      cvcProposedKm = Math.max(0, cvcProposedKm - 1);
+      valueEl.textContent = `${fmtNum(cvcProposedKm, 1)} km`;
+    });
+    plusBtn.addEventListener("click", () => {
+      cvcProposedKm += 1;
+      valueEl.textContent = `${fmtNum(cvcProposedKm, 1)} km`;
+    });
+
+    submitBtn.addEventListener("click", async () => {
+      const forecast = DATA.cycle_forecast;
+      if (!forecast || !forecast.previous_total_km) return;
+      const t = githubToken();
+      if (!t) return;
+
+      const pct = ((cvcProposedKm - forecast.previous_total_km) / forecast.previous_total_km) * 100;
+      submitBtn.disabled = true;
+      statusEl.textContent = "Envoi…";
+      const status = await postWorkflowDispatch(t, {
+        force: "false",
+        volume_change_pct: String(pct),
+      });
+      if (status === 204) {
+        const signe = pct >= 0 ? "+" : "";
+        statusEl.textContent = `Déclaré (${signe}${fmtNum(pct, 1)} %) — appliqué au prochain cycle.`;
+      } else if (status === 401 || status === 403) {
+        statusEl.textContent = "Jeton refusé";
+      } else if (status === "network") {
+        statusEl.textContent = "Erreur réseau";
+      } else {
+        statusEl.textContent = `Échec (${status})`;
+      }
+      setTimeout(() => {
+        statusEl.textContent = "";
+        submitBtn.disabled = false;
+      }, 6000);
+    });
+  });
+
+  // 0-1 = semaines du cycle actif, 2-3 = semaines du cycle suivant
+  // (prévisionnel). Ouvre sur la semaine qui contient aujourd'hui.
+  const LAST_WEEK_INDEX = 3;
+  let cycleViewIndex =
+    DATA.cycle && TODAY >= isoPlusDays(DATA.cycle.start_date, 7) ? 1 : 0;
+
+  function updateCycleNavButtons() {
+    document.getElementById("cycle-prev-btn").disabled = cycleViewIndex === 0;
+    document.getElementById("cycle-next-btn").disabled = cycleViewIndex === LAST_WEEK_INDEX;
+    document.getElementById("cycle-heading-label").textContent =
+      cycleViewIndex < 2 ? "Cycle actif" : "Cycle suivant";
+  }
+
+  function redrawCyclePanel() {
+    if (cycleViewIndex < 2) {
+      renderCycle(cycleViewIndex);
+    } else {
+      renderCycleForecast(cycleViewIndex - 2);
+    }
+    updateCycleNavButtons();
+  }
+
+  safely("cycle actif", redrawCyclePanel);
+
+  document.getElementById("cycle-prev-btn").addEventListener("click", () => {
+    if (cycleViewIndex > 0) {
+      cycleViewIndex--;
+      safely("cycle actif", redrawCyclePanel);
+    }
+  });
+  document.getElementById("cycle-next-btn").addEventListener("click", () => {
+    if (cycleViewIndex < LAST_WEEK_INDEX) {
+      cycleViewIndex++;
+      safely("cycle actif", redrawCyclePanel);
+    }
+  });
+
+  // ------------------------------------------------------------ reference tables
+
+  // correspondance effort → zone FC, pour réutiliser l'échelle de couleur
+  // des zones dans le tableau des allures.
+  const PACE_EFFORT_ZONE = {
+    "récupération": 1,
+    recuperation: 1,
+    recovery: 1,
+    endurance: 2,
+    facile: 2,
+    footing: 2,
+    z2: 2,
+    marathon: 3,
+    tempo: 3,
+    seuil: 4,
+    threshold: 4,
+    interval: 5,
+    intervalle: 5,
+    vma: 5,
+    "5k": 5,
+  };
+
+  function paceEffortLabel(effortType) {
+    if (effortType === "vma") return "VMA";
+    if (effortType === "vma_courte") return "VMA courte";
+    const s = String(effortType);
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  safely("repères physiologiques", function () {
+    const hrBody = document.querySelector("#hr-zones-table tbody");
+    hrBody.innerHTML = (DATA.hr_zones || [])
+      .map(
+        (z) =>
+          `<tr><td><i class="zone-dot" style="background:${ZONE_COLORS[z.zone - 1] || "var(--muted)"}"></i>` +
+          `Z${z.zone}${z.label ? " · " + z.label : ""}</td>` +
+          `<td class="num">${z.bpm_min}-${z.bpm_max}</td></tr>`
+      )
+      .join("");
+    const paceBody = document.querySelector("#pace-zones-table tbody");
+    // Seules les zones qui pilotent une séance réelle sont montrées :
+    // `tempo`, `vma` et `vma_courte` restent calculées (ADR-027) mais n'ont
+    // plus aucun lecteur — le Fractionné dérive sa propre allure du VDOT
+    // depuis ADR-056, et rien ne prescrit de tempo.
+    //
+    // Filtré ICI et pas dans `gather()` : depuis ADR-057 la coquille et les
+    // données sont déployées séparément, donc la coquille peut être plus
+    // récente que la payload qu'elle reçoit. Une décision d'affichage ne
+    // doit pas attendre une republication des données pour s'appliquer.
+    const EFFORTS_MONTRES = ["footing", "seuil"];
+    const zonesMontrees = EFFORTS_MONTRES.map((e) =>
+      (DATA.pace_zones || []).find((z) => z.effort_type === e)
+    ).filter(Boolean);
+    const rows = zonesMontrees.map((p, i) => {
+      const zone = PACE_EFFORT_ZONE[String(p.effort_type).toLowerCase()] || i + 1;
+      return (
+        `<tr><td><i class="zone-dot" style="background:${ZONE_COLORS[zone - 1] || "var(--muted)"}"></i>` +
+        `${paceEffortLabel(p.effort_type)}</td>` +
+        `<td class="num">${fmtPace(p.pace_s_km_min)}-${fmtPace(p.pace_s_km_max)}</td></tr>`
+      );
+    });
+    paceBody.innerHTML = rows.join("");
+    renderExemples();
+  });
+
+  // -------------------------------------------------- calculatrice (ADR-076)
+
+  // Toutes les séances possibles arrivent calculées dans la payload : ici on
+  // ne fait que montrer celle dont le score est le plus proche du curseur.
+
+  // Réglages par mode, gardés sur l'appareil : les exemples des repères
+  // physiologiques suivent le dernier score donné (ADR-077). Déclarations
+  // `function` : les repères, rendus plus haut, s'en servent aussi.
+  function calcEtat() {
+    if (calcEtat.valeur) return calcEtat.valeur;
+    let garde = {};
+    try {
+      garde = JSON.parse(localStorage.getItem("rundash_calc")) || {};
+    } catch {
+      /* rien de lisible : réglages par défaut */
+    }
+    const etat = {};
+    for (const mode of ["fractionne", "seuil"]) {
+      etat[mode] = {
+        score: DATA.calculator[mode].target_score,
+        distance_m: mode === "fractionne" ? 800 : null, // null = la plus proche
+        ...garde[mode],
+      };
+    }
+    return (calcEtat.valeur = etat);
+  }
+
+  // Une séance par distance, la plus proche du score donné.
+  function calcSeances(mode) {
+    const vise = calcEtat()[mode].score;
+    return DATA.calculator[mode].distances.map((options) =>
+      options.reduce((a, b) => (Math.abs(b.score - vise) < Math.abs(a.score - vise) ? b : a))
+    );
+  }
+
+  function calcNom(v) {
+    return `${v.reps > 1 ? v.reps + " × " : ""}${v.distance_m} m`;
+  }
+
+  function renderExemples() {
+    if (!DATA.calculator) return;
+    const body = document.querySelector("#pace-zones-table tbody");
+    body.querySelectorAll("[data-exemple]").forEach((tr) => tr.remove());
+    const lignes = [];
+    for (const [mode, zone] of [["fractionne", 5], ["seuil", 4]]) {
+      lignes.push(
+        `<tr class="table-subhead" data-exemple><td>${SESSION_TYPE_LABEL[mode]} · score ${calcEtat()[mode].score}</td>` +
+          `<td class="num">Allure · récup</td></tr>`
+      );
+      for (const v of calcSeances(mode)) {
+        // en Fractionné, une distance sur deux : 400, 800, 1200, 1600 m
+        if (mode === "fractionne" && v.distance_m % 400) continue;
+        lignes.push(
+          `<tr data-exemple><td><i class="zone-dot" style="background:${ZONE_COLORS[zone - 1]}"></i>${calcNom(v)}</td>` +
+            `<td class="num">${fmtPace(v.pace_s_km)} · ${v.reps > 1 ? fmtDuration(v.recovery_s) : "–"}</td></tr>`
+        );
+      }
+    }
+    body.insertAdjacentHTML("beforeend", lignes.join(""));
+  }
+
+  safely("calculatrice", function () {
+    const calc = DATA.calculator;
+    if (!calc) return; // pas de VDOT, ou données antérieures à la coquille
+    const el = (id) => document.getElementById(id);
+    const distance = el("calc-distance");
+    const score = el("calc-score");
+    const envoi = el("calc-send");
+    const etat = calcEtat();
+    let mode = "fractionne";
+    let choisie = null;
+
+    function redraw() {
+      const seances = calcSeances(mode);
+      const vise = etat[mode].score;
+      choisie =
+        seances.find((v) => v.distance_m === etat[mode].distance_m) ||
+        seances.reduce((a, b) => (Math.abs(b.score - vise) < Math.abs(a.score - vise) ? b : a));
+      el("calc-distance-value").textContent = `${choisie.distance_m} m`;
+      el("calc-score-value").textContent = vise;
+      // Fractionné : la distance est donnée, une seule séance. Seuil : une
+      // par longueur de bloc, de difficulté voisine, au choix.
+      el("calc-session").textContent = mode === "fractionne" ? calcNom(choisie) : "";
+      el("calc-choices").innerHTML =
+        mode === "seuil"
+          ? seances
+              .map(
+                (v) =>
+                  `<button type="button" class="range-btn${v === choisie ? " active" : ""}" ` +
+                  `aria-pressed="${v === choisie}" data-distance="${v.distance_m}">${calcNom(v)}</button>`
+              )
+              .join("")
+          : "";
+      el("calc-detail").textContent =
+        `${fmtPace(choisie.pace_s_km)} · ` +
+        (choisie.reps > 1 ? `récup marchée ${fmtDuration(choisie.recovery_s)}` : "d'un bloc") +
+        ` · score ${Math.round(choisie.score)}`;
+    }
+
+    function regle(champs) {
+      Object.assign(etat[mode], champs);
+      try {
+        localStorage.setItem("rundash_calc", JSON.stringify(etat));
+      } catch {
+        /* pas de stockage : réglages perdus au rechargement, sans plus */
+      }
+      redraw();
+      renderExemples();
+    }
+
+    function setMode(m) {
+      mode = m;
+      el("calc-mode").querySelectorAll(".range-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.mode === m)
+      );
+      const distances = calc[m].distances.map((o) => o[0].distance_m);
+      el("calc-distance-field").hidden = m === "seuil";
+      distance.max = distances.length - 1;
+      distance.value = Math.max(0, distances.indexOf(etat[m].distance_m));
+      score.value = etat[m].score;
+      el("calc-next").textContent = texteDuJour();
+      redraw();
+    }
+
+    // L'envoi est pour aujourd'hui (ADR-080) : il remplace la séance encore
+    // prévue ce jour-là, ou s'ajoute au cycle.
+    function texteDuJour() {
+      const sessions = (DATA.cycle && DATA.cycle.sessions) || [];
+      const s = sessions.find((x) => x.planned_date === TODAY && x.status === "planned");
+      if (!s) return "Pour aujourd'hui";
+      const erreur = s.push_error ? " · dernier envoi vers la montre échoué" : "";
+      return `Pour aujourd'hui, remplace : ${SESSION_TYPE_LABEL[s.session_type]}${erreur}`;
+    }
+
+    distance.addEventListener("input", () =>
+      regle({ distance_m: calc[mode].distances[Number(distance.value)][0].distance_m })
+    );
+    // En Seuil, changer de score redonne la main à la séance la plus proche.
+    score.addEventListener("input", () =>
+      regle({ score: Number(score.value), ...(mode === "seuil" ? { distance_m: null } : {}) })
+    );
+    el("calc-choices").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-distance]");
+      if (btn) regle({ distance_m: Number(btn.dataset.distance) });
+    });
+    el("calc-mode").querySelectorAll(".range-btn").forEach((b) =>
+      b.addEventListener("click", () => setMode(b.dataset.mode))
+    );
+
+    // Même workflow que « Mettre à jour », avec `force`. Tout envoi est pour
+    // aujourd'hui (ADR-080) : seul le dernier compte, il remplace les autres.
+    envoi.addEventListener("click", async () => {
+      const t = githubToken();
+      if (!t) return;
+      envoi.disabled = true;
+      const nom = calcNom(choisie);
+      const reference = await dernierePublication();
+      const status = await postWorkflowDispatch(t, {
+        force: "true",
+        seance: `${mode}:${choisie.reps}x${choisie.distance_m}`,
+      });
+      envoi.disabled = false;
+      if (status === 204) {
+        toast(`${nom} envoyé — visible dans ~3 min`, 6000);
+        if (reference) attendreLaMiseAJour(reference);
+        return;
+      }
+      if (status === 401 || status === 403) toast("Jeton GitHub refusé");
+      else if (status === "network") toast("Erreur réseau — pas de connexion ?");
+      else toast(`Échec de l'envoi (${status})`);
+    });
+
+    setMode(mode);
+    el("calc").hidden = false;
+  });
+
+  // ============================================================ chart engine
+
+  const charts = [];
+
+  function setupCanvas(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = canvas.parentElement.clientWidth;
+    const cssHeight = parseInt(canvas.dataset.height, 10) || 200;
+    canvas.style.width = cssWidth + "px";
+    canvas.style.height = cssHeight + "px";
+    canvas.width = Math.round(cssWidth * dpr);
+    canvas.height = Math.round(cssHeight * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, width: cssWidth, height: cssHeight };
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(v)));
+    const norm = v / mag;
+    let step;
+    if (norm <= 1) step = 1;
+    else if (norm <= 2) step = 2;
+    else if (norm <= 5) step = 5;
+    else step = 10;
+    return step * mag;
+  }
+
+  // Plage d'axe zoomée sur l'ÉCART réel des données, pas sur leur magnitude
+  // (contrairement à `niceMax`, pensé pour un axe ancré à zéro). Sert l'EF :
+  // des valeurs entre 2,5 et 3,5 n'ont pas de zéro significatif (D-013,
+  // METRICS.md) — seule leur variation compte, un axe basé sur zéro
+  // écraserait cette variation dans le quart supérieur du graphique.
+  // `minSpan` évite une plage nulle sur une série quasi plate.
+  function paddedRange(dataMin, dataMax, padFrac = 0.15, minSpan = 0.1) {
+    const span = Math.max(dataMax - dataMin, minSpan);
+    const pad = span * padFrac;
+    return { min: dataMin - pad, max: dataMax + pad };
+  }
+
+  const MARGIN = { left: 40, right: 34, top: 10, bottom: 20 };
+
+  function registerChart(canvasId, tooltipId, drawFn, hitTestFn) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const tooltip = tooltipId ? document.getElementById(tooltipId) : null;
+    const state = { canvas, tooltip, drawFn, hitTestFn, geom: null };
+
+    function redraw() {
+      const { ctx, width, height } = setupCanvas(canvas);
+      ctx.clearRect(0, 0, width, height);
+      state.geom = drawFn(ctx, width, height);
+    }
+
+    if (hitTestFn && tooltip) {
+      canvas.addEventListener("mousemove", (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ev.clientX - rect.left;
+        const y = ev.clientY - rect.top;
+        const info = hitTestFn(state.geom, x, y);
+        if (!info) {
+          tooltip.classList.remove("visible");
+          return;
+        }
+        tooltip.innerHTML = info.html;
+        tooltip.style.left = info.x + "px";
+        tooltip.style.top = info.y + "px";
+        tooltip.classList.add("visible");
+      });
+      canvas.addEventListener("mouseleave", () => tooltip.classList.remove("visible"));
+    }
+
+    state.redraw = redraw;
+    charts.push(state);
+    redraw();
+  }
+
+  function drawAxes(ctx, width, height, yMax, yLabelFmt, xTickLabels, yMin = 0) {
+    const plotW = width - MARGIN.left - MARGIN.right;
+    const plotH = height - MARGIN.top - MARGIN.bottom;
+    ctx.strokeStyle = getVar("--line");
+    ctx.fillStyle = getVar("--muted");
+    ctx.font = "11px " + getVar("--font-body");
+    ctx.lineWidth = 1;
+
+    const yTicks = 4;
+    const ySpan = yMax - yMin;
+    for (let i = 0; i <= yTicks; i++) {
+      const v = yMin + (ySpan / yTicks) * i;
+      const y = MARGIN.top + plotH - ((v - yMin) / ySpan) * plotH;
+      ctx.beginPath();
+      ctx.moveTo(MARGIN.left, y + 0.5);
+      ctx.lineTo(MARGIN.left + plotW, y + 0.5);
+      ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(yLabelFmt(v), MARGIN.left - 6, y);
+    }
+
+    if (xTickLabels && xTickLabels.length) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      xTickLabels.forEach(({ x, label }) => {
+        // étiquettes centrées : aux extrémités la moitié du texte sortait
+        // du canvas — on les repousse à l'intérieur des bords.
+        const demi = ctx.measureText(label).width / 2;
+        const px = Math.min(
+          Math.max(MARGIN.left + x * plotW, demi + 2),
+          width - demi - 2
+        );
+        ctx.fillText(label, px, MARGIN.top + plotH + 4);
+      });
+    }
+
+    return { plotW, plotH };
+  }
+
+  function getVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // ---------- plage commune aux 4 graphiques ----------
+
+  const RANGE_OPTIONS = [
+    { label: "1 mois", days: 30 },
+    { label: "3 mois", days: 90 },
+    { label: "6 mois", days: 180 },
+    { label: "1 an", days: 365 },
+    { label: "Tout", days: null },
+  ];
+  let currentRangeDays = 90;
+
+  // rows doit être trié par date croissante ; dateKey pointe vers un ISO 'YYYY-MM-DD'.
+  function filterByRange(rows, dateKey) {
+    if (currentRangeDays === null) return rows;
+    return rows.filter((r) => daysBetween(r[dateKey], TODAY) <= currentRangeDays);
+  }
+
+  function updateCaption(elementId, rows, dateKey, extraText) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    if (!rows.length) {
+      el.textContent = "Aucune donnée sur cette période.";
+      return;
+    }
+    const base = `${rows.length} jours, du ${fmtDateLabel(rows[0][dateKey])} au ${fmtDateLabel(rows[rows.length - 1][dateKey])}.`;
+    el.textContent = extraText ? `${base} ${extraText}` : base;
+  }
+
+  function emptyRangeGeom(ctx, width, height, plotW, plotH) {
+    ctx.fillStyle = getVar("--muted");
+    ctx.font = "12px " + getVar("--font-body");
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Aucune donnée sur cette période", MARGIN.left + plotW / 2, MARGIN.top + plotH / 2);
+    return { plotW, plotH, xOf: () => MARGIN.left, yOf: () => MARGIN.top, dates: [], rows: [] };
+  }
+
+  function initRangeSelector() {
+    const el = document.getElementById("range-selector");
+    if (!el) return;
+    el.innerHTML = RANGE_OPTIONS.map(
+      (opt) =>
+        `<button type="button" class="range-btn${opt.days === currentRangeDays ? " active" : ""}" data-days="${opt.days}">${opt.label}</button>`
+    ).join("");
+    el.querySelectorAll(".range-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const days = btn.dataset.days === "null" ? null : Number(btn.dataset.days);
+        if (days === currentRangeDays) return;
+        currentRangeDays = days;
+        el.querySelectorAll(".range-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        charts.forEach((c) => c.redraw());
+      });
+    });
+  }
+
+  function sparseTicks(dates, plotW) {
+    if (!dates.length) return [];
+    // Nombre d'étiquettes borné par la largeur réelle du graphique, pas
+    // fixe : sur un canvas étroit (mobile), 6 dates fixes se chevauchent
+    // (aucune détection de collision sur du texte dessiné en canvas).
+    const count = Math.max(2, Math.min(6, Math.floor(plotW / 65)));
+    const step = Math.max(1, Math.floor(dates.length / count));
+    const ticks = [];
+    for (let i = 0; i < dates.length; i += step) {
+      ticks.push({ x: dates.length <= 1 ? 0 : i / (dates.length - 1), label: fmtDateLabel(dates[i]) });
+    }
+    return ticks;
+  }
+
+  // ---------- TSB ----------
+  //
+  // CTL et ATL ne sont plus tracés : la carte KPI « Charge » donne déjà un
+  // statut TSB qualitatif et une tendance CTL en mots — les chiffres bruts
+  // restent lisibles dans l'infobulle. Aplat signé (vert ≥ 0, rouge < 0) :
+  // c'est le signe qui porte l'information de fraîcheur/fatigue, pas la
+  // valeur. Graphique séparé du volume hebdomadaire (demande explicite),
+  // chacun sur sa propre échelle plutôt qu'un double axe.
+
+  safely("graphique TSB", function () {
+    const allRows = (DATA.daily_load || []).filter((r) => r.tsb !== null);
+    if (!allRows.length) {
+      document.getElementById("chart-tsb").parentElement.innerHTML = '<p class="empty-note">Pas encore de recalcul.</p>';
+      return;
+    }
+
+    registerChart(
+      "chart-tsb",
+      "tooltip-tsb",
+      (ctx, width, height) => {
+        const plotW = width - MARGIN.left - MARGIN.right;
+        const plotH = height - MARGIN.top - MARGIN.bottom;
+        const rows = filterByRange(allRows, "date");
+        if (!rows.length) return emptyRangeGeom(ctx, width, height, plotW, plotH);
+
+        const dates = rows.map((r) => r.date);
+        const yMax = niceMax(Math.max(1, ...rows.map((r) => Math.abs(r.tsb))) * 1.1);
+        const yMin = -yMax;
+        const range = yMax - yMin;
+        ctx.strokeStyle = getVar("--line");
+        ctx.fillStyle = getVar("--muted");
+        ctx.font = "11px " + getVar("--font-body");
+        ctx.lineWidth = 1;
+        const yTicks = 4;
+        for (let i = 0; i <= yTicks; i++) {
+          const v = yMin + (range / yTicks) * i;
+          const y = MARGIN.top + plotH - ((v - yMin) / range) * plotH;
+          ctx.beginPath();
+          ctx.moveTo(MARGIN.left, y + 0.5);
+          ctx.lineTo(MARGIN.left + plotW, y + 0.5);
+          ctx.stroke();
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.fillText(v.toFixed(0), MARGIN.left - 6, y);
+        }
+        sparseTicks(dates, plotW).forEach(({ x, label }) => {
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(label, MARGIN.left + x * plotW, MARGIN.top + plotH + 4);
+        });
+
+        function yOf(v) {
+          return MARGIN.top + plotH - ((v - yMin) / range) * plotH;
+        }
+        function xOf(i) {
+          return MARGIN.left + (dates.length <= 1 ? 0 : (i / (dates.length - 1)) * plotW);
+        }
+
+        // Un rectangle plein par jour entre 0 et la valeur, coloré selon le
+        // signe — pas un tracé continu à deux couleurs (aurait demandé un
+        // découpage de chemin à chaque passage par zéro pour un gain nul).
+        const zeroY = yOf(0);
+        const barW = Math.max(1, plotW / rows.length);
+        rows.forEach((r, i) => {
+          const x = xOf(i) - barW / 2;
+          const y = yOf(r.tsb);
+          ctx.fillStyle = r.tsb >= 0 ? getVar("--good") : getVar("--bad");
+          ctx.globalAlpha = 0.6;
+          if (r.tsb >= 0) ctx.fillRect(x, y, barW, zeroY - y);
+          else ctx.fillRect(x, zeroY, barW, y - zeroY);
+        });
+        ctx.globalAlpha = 1;
+
+        return { plotW, plotH, xOf, dates, rows };
+      },
+      (geom, mx) => {
+        if (!geom) return null;
+        const i = Math.round(((mx - MARGIN.left) / geom.plotW) * (geom.dates.length - 1));
+        if (i < 0 || i >= geom.rows.length) return null;
+        const r = geom.rows[i];
+        return {
+          x: geom.xOf(i),
+          y: 20,
+          html: `<strong>${fmtDateLabel(r.date)}</strong><br>CTL ${fmtNum(r.ctl)} · ATL ${fmtNum(r.atl)} · TSB ${fmtNum(r.tsb)}`,
+        };
+      }
+    );
+  });
+
+  // ---------- volume history (weekly, gap-filled) ----------
+
+  safely("graphique volume", function () {
+    const raw = DATA.volume_history || [];
+    if (!raw.length) {
+      document.getElementById("chart-volume").parentElement.innerHTML = '<p class="empty-note">Aucune activité de volume.</p>';
+      return;
+    }
+    const byMonday = new Map(raw.map((r) => [r.lundi, r.km]));
+    const mondayOf = (iso) => {
+      const d = parseISODate(iso);
+      const delta = (d.getDay() + 6) % 7;
+      d.setDate(d.getDate() - delta);
+      return d;
+    };
+    const first = mondayOf(raw[0].lundi);
+    const last = mondayOf(TODAY);
+    const allRows = [];
+    for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 7)) {
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      allRows.push({ lundi: iso, km: byMonday.get(iso) || 0 });
+    }
+    registerChart(
+      "chart-volume",
+      "tooltip-volume",
+      (ctx, width, height) => {
+        const plotW = width - MARGIN.left - MARGIN.right;
+        const plotH = height - MARGIN.top - MARGIN.bottom;
+        const rows = filterByRange(allRows, "lundi");
+        if (!rows.length) return emptyRangeGeom(ctx, width, height, plotW, plotH);
+        const dates = rows.map((r) => r.lundi);
+        const yMax = niceMax(Math.max(...rows.map((r) => r.km)) * 1.15);
+        drawAxes(ctx, width, height, yMax, (v) => v.toFixed(0), sparseTicks(dates, plotW));
+        const barW = Math.max(1, (plotW / dates.length) * 0.45);
+        function xOf(i) {
+          return MARGIN.left + (dates.length <= 1 ? plotW / 2 : (i / (dates.length - 1)) * plotW);
+        }
+        ctx.fillStyle = getVar("--volume");
+        rows.forEach((r, i) => {
+          // clamp : la première/dernière barre déborderait de la zone de
+          // tracé (xOf(0) est pile sur l'axe, moins la demi-largeur).
+          const x = Math.min(
+            Math.max(xOf(i) - barW / 2, MARGIN.left),
+            MARGIN.left + plotW - barW
+          );
+          const h = (r.km / yMax) * plotH;
+          ctx.fillRect(x, MARGIN.top + plotH - h, barW, h);
+        });
+        return { plotW, plotH, xOf, dates, rows };
+      },
+      (geom, mx) => {
+        if (!geom || !geom.rows.length) return null;
+        let nearest = 0;
+        let best = Infinity;
+        geom.dates.forEach((_, i) => {
+          const d = Math.abs(geom.xOf(i) - mx);
+          if (d < best) {
+            best = d;
+            nearest = i;
+          }
+        });
+        const r = geom.rows[nearest];
+        return { x: geom.xOf(nearest), y: 20, html: `<strong>sem. ${fmtDateLabel(r.lundi)}</strong><br>${fmtNum(r.km)} km` };
+      }
+    );
+  });
+
+  // ---------- répartition FC — instantané 14 jours (un cycle) ----------
+  //
+  // 5 barres horizontales, une par zone, à côté du calendrier — demande
+  // explicite de l'utilisateur. Chaque ligne porte déjà son étiquette de
+  // zone, pas besoin d'une légende séparée. La fenêtre de 30 jours
+  // (zone_N_pct_30d) reste disponible en base (aucune régression),
+  // simplement plus affichée ici — remplacée par zone_N_pct_14d
+  // (migration 009), même formule (ADR-026), fenêtre différente, alignée
+  // sur la longueur du cycle généré par planning/cycle.py.
+
+  safely("répartition FC (14 jours)", function () {
+    const barEl = document.getElementById("zonebar-rows");
+
+    const rows = (DATA.daily_load || []).filter((r) => r.zone_1_pct_14d !== null);
+    if (!rows.length) {
+      barEl.innerHTML = '<p class="empty-note">Pas assez de données (fenêtre 14 j).</p>';
+      return;
+    }
+    const dernier = rows[rows.length - 1];
+    const zonePcts = [1, 2, 3, 4, 5].map((n) => dernier["zone_" + n + "_pct_14d"]);
+    barEl.innerHTML = zoneBarRowsHtml(zonePcts);
+  });
+
+  // ---------- EF trend (scatter) ----------
+
+  let efAxeTemporel = false;
+
+  // Étiquettes régulièrement espacées dans le temps, pas d'une séance à
+  // l'autre : sur l'axe « par jour », un index de séance ne tombe plus à
+  // une position proportionnelle à son rang.
+  function temporalTicks(debutIso, span, plotW) {
+    const count = Math.max(2, Math.min(6, Math.floor(plotW / 65)));
+    const debut = parseISODate(debutIso);
+    const ticks = [];
+    for (let k = 0; k <= count; k++) {
+      const d = new Date(debut);
+      d.setDate(d.getDate() + Math.round((k * span) / count));
+      ticks.push({ x: k / count, label: `${d.getDate()} ${MOIS_FR[d.getMonth()]}` });
+    }
+    return ticks;
+  }
+
+  safely("graphique EF", function () {
+    const toggle = document.getElementById("ef-axis-toggle");
+    toggle.querySelectorAll(".range-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        efAxeTemporel = btn.dataset.axe === "jours";
+        toggle.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        charts.filter((c) => c.canvas.id === "chart-ef").forEach((c) => c.redraw());
+      });
+    });
+
+    const allRows = DATA.ef_trend || [];
+    if (!allRows.length) {
+      document.getElementById("chart-ef").parentElement.innerHTML = '<p class="empty-note">Aucune activité avec puissance.</p>';
+      return;
+    }
+
+    registerChart(
+      "chart-ef",
+      "tooltip-ef",
+      (ctx, width, height) => {
+        const plotW = width - MARGIN.left - MARGIN.right;
+        const plotH = height - MARGIN.top - MARGIN.bottom;
+        // Les séances exclues (tapis, séance qualité...) n'ont leur place ni
+        // dans un lissage de tendance ni dans le nuage de points lui-même —
+        // filtrées avant tout calcul de géométrie, pas juste masquées au
+        // dessin, pour qu'elles ne réservent pas non plus un créneau vide
+        // sur l'axe des dates.
+        const rows = filterByRange(allRows, "activity_date").filter((r) => r.ef_eligible);
+        if (!rows.length) return emptyRangeGeom(ctx, width, height, plotW, plotH);
+        const dates = rows.map((r) => r.activity_date);
+        const values = rows.map((r) => (r.ef_corrected !== null && r.ef_corrected !== undefined ? r.ef_corrected : r.ef_power));
+        // Axe zoomé sur la plage réelle plutôt que basé sur zéro (D-013 :
+        // c'est la VARIATION de l'EF qui compte, jamais sa valeur absolue —
+        // un axe 0→yMax écraserait des séances à 2,5-3,5 dans le quart
+        // supérieur du graphique, rendant la tendance illisible).
+        const { min: yMin, max: yMax } = paddedRange(Math.min(...values), Math.max(...values));
+        // Abscisse « par jour » : l'écart entre deux points est le nombre de
+        // jours qui les sépare, plus un créneau fixe par séance.
+        const span = daysBetween(dates[0], dates[dates.length - 1]);
+        const temporel = efAxeTemporel && span > 0;
+        drawAxes(ctx, width, height, yMax, (v) => v.toFixed(1), temporel ? temporalTicks(dates[0], span, plotW) : sparseTicks(dates, plotW), yMin);
+        function xOf(i) {
+          if (temporel) return MARGIN.left + (daysBetween(dates[0], dates[i]) / span) * plotW;
+          return MARGIN.left + (dates.length <= 1 ? plotW / 2 : (i / (dates.length - 1)) * plotW);
+        }
+        function yOf(v) {
+          return MARGIN.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+        }
+
+        // Courbe de tendance : PAS de moyenne calculée ici (ADR-043). Elle
+        // arrive déjà calculée dans `ef_trend_history.ma`, avec le statut
+        // de chaque date — et le statut EST la montée de cette courbe-là.
+        // Recalculer une moyenne ici la ferait porter sur les seules
+        // séances visibles (la plage par défaut n'en montre qu'une dizaine),
+        // donc sur une fenêtre tronquée : une courbe qui n'est plus celle
+        // que le badge juge. On trace, on ne dérive pas.
+        //
+        // Courbe lissée plutôt que segments droits : chaque point sert de
+        // contrôle vers le milieu du suivant (technique quadratique
+        // standard), la ligne de tendance devient une succession de courbes
+        // sans angle vif.
+        function dessinerSegment(pts, debut, fin, couleur) {
+          if (fin - debut < 2) return;
+          ctx.beginPath();
+          ctx.strokeStyle = couleur;
+          ctx.lineWidth = 1.8;
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          ctx.moveTo(pts[debut].x, pts[debut].y);
+          for (let j = debut + 1; j < fin - 1; j++) {
+            const xc = (pts[j].x + pts[j + 1].x) / 2;
+            const yc = (pts[j].y + pts[j + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[j].x, pts[j].y, xc, yc);
+          }
+          ctx.quadraticCurveTo(pts[fin - 2].x, pts[fin - 2].y, pts[fin - 1].x, pts[fin - 1].y);
+          ctx.stroke();
+        }
+
+        // « none » = courbe déjà traçable mais pas encore de statut (il
+        // demande une fenêtre de recul de plus) : gris, jamais le bleu de
+        // « stable » — une absence de jugement n'est pas un jugement.
+        function couleurSeverite(sev) {
+          if (sev === "good") return getVar("--good");
+          if (sev === "bad") return getVar("--bad");
+          if (sev === "neutral") return getVar("--accent");
+          return getVar("--muted");
+        }
+
+        const histoParDate = new Map((DATA.ef_trend_history || []).map((h) => [h.date, h]));
+        // Un point de courbe par séance visible, aux mêmes abscisses que les
+        // séances ; `null` là où la courbe n'existe pas encore (fenêtre
+        // incomplète en début d'historique) — la ligne s'y interrompt au
+        // lieu de sauter par-dessus.
+        const courbe = dates.map((d, i) => {
+          const h = histoParDate.get(d);
+          if (!h || h.ma === null || h.ma === undefined) return null;
+          return {
+            x: xOf(i),
+            y: yOf(h.ma),
+            severite: h.trend ? efTrendSeverity(h.trend) : "none",
+          };
+        });
+
+        // Un segment par section de statut homogène ; le point de bascule
+        // est partagé entre les deux segments (même sommet) pour que la
+        // courbe reste visuellement continue, sans coupure à la jointure.
+        let segDebut = -1;
+        let severiteCourante = null;
+        for (let k = 0; k <= courbe.length; k++) {
+          const pt = k < courbe.length ? courbe[k] : null;
+          if (segDebut < 0) {
+            if (pt) {
+              segDebut = k;
+              severiteCourante = pt.severite;
+            }
+            continue;
+          }
+          const changement = pt && pt.severite !== severiteCourante;
+          if (pt && !changement) continue;
+          dessinerSegment(courbe, segDebut, k, couleurSeverite(severiteCourante));
+          // Sur un changement, le nouveau segment repart du point de
+          // bascule ; sur un trou, la ligne s'arrête net.
+          segDebut = changement ? k - 1 : -1;
+          severiteCourante = changement ? pt.severite : null;
+        }
+
+        // Points neutres (gris clair) : la couleur porte maintenant sur la
+        // courbe (statut du moment), plus sur chaque séance individuelle.
+        values.forEach((v, i) => {
+          const x = xOf(i);
+          const y = yOf(v);
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fillStyle = getVar("--muted");
+          ctx.fill();
+        });
+        return { plotW, plotH, xOf, yOf, dates, rows, values };
+      },
+      (geom, mx, my) => {
+        if (!geom) return null;
+        let nearest = -1;
+        let best = 14;
+        geom.dates.forEach((_, i) => {
+          const d = Math.hypot(geom.xOf(i) - mx, geom.yOf(geom.values[i]) - my);
+          if (d < best) {
+            best = d;
+            nearest = i;
+          }
+        });
+        if (nearest === -1) return null;
+        return {
+          x: geom.xOf(nearest),
+          y: geom.yOf(geom.values[nearest]),
+          html: `<strong>${fmtDateLabel(geom.dates[nearest])}</strong><br>EF ${fmtNum(geom.values[nearest], 3)}`,
+        };
+      }
+    );
+  });
+
+  // ---------- historique des activités (ADR-028) ----------
+  //
+  // Vignette de tracé GPS : projection équirectangulaire avec correction
+  // cos(latitude) pour ne pas étirer la forme (les degrés de longitude se
+  // resserrent en s'éloignant de l'équateur). Pas de fond de carte (tuiles) :
+  // le dashboard est un fichier HTML statique, ouvert hors ligne, sans
+  // serveur ni CDN (ADR-023) — un tracé nu suffit pour une vignette.
+
+  const ACTIVITY_TYPE_LABEL = {
+    running: "Course",
+    trail_running: "Trail",
+    treadmill_running: "Tapis",
+    cycling: "Vélo",
+    indoor_cycling: "Vélo (home-trainer)",
+    hiking: "Randonnée",
+  };
+
+  function projectTrack(points, width, height, padding) {
+    const lats = points.map((p) => p[0]);
+    const lons = points.map((p) => p[1]);
+    const latMin = Math.min(...lats);
+    const latMax = Math.max(...lats);
+    const lonMin = Math.min(...lons);
+    const lonMax = Math.max(...lons);
+    const cosLat = Math.cos((((latMin + latMax) / 2) * Math.PI) / 180);
+    const spanX = Math.max((lonMax - lonMin) * cosLat, 1e-9);
+    const spanY = Math.max(latMax - latMin, 1e-9);
+    const availW = width - 2 * padding;
+    const availH = height - 2 * padding;
+    const scale = Math.min(availW / spanX, availH / spanY);
+    const offsetX = padding + (availW - spanX * scale) / 2;
+    const offsetY = padding + (availH - spanY * scale) / 2;
+    return points.map(([lat, lon]) => [
+      offsetX + (lon - lonMin) * cosLat * scale,
+      offsetY + (latMax - lat) * scale,
+    ]);
+  }
+
+  function hexToRgb(hex) {
+    const h = hex.trim().replace("#", "");
+    return [
+      parseInt(h.slice(0, 2), 16),
+      parseInt(h.slice(2, 4), 16),
+      parseInt(h.slice(4, 6), 16),
+    ];
+  }
+
+  function lerpRgb(c1, c2, t) {
+    const [r, g, b] = c1.map((v, i) => Math.round(v + (c2[i] - v) * t));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  // Dégradé à deux teintes (ADR-041, amendé) : vert (lent) -> rouge (rapide). Le bleu qui
+  // servait de teinte médiane a été retiré : trois couleurs se lisaient mal
+  // sur une trace fine, et le bleu se confondait avec l'accent de la page.
+  function makePaceColorScale() {
+    const slow = hexToRgb(getVar("--good"));
+    const fast = hexToRgb(getVar("--bad"));
+    return (t) => lerpRgb(slow, fast, t);
+  }
+
+  // Rang percentile de `value` dans `sortedValues` (bisect_left), pas sa
+  // position linéaire entre min et max : une allure s'arrête (feu, pause)
+  // mais n'a pas de symétrique côté rapide, donc sa distribution penche
+  // toujours vers la queue lente — une échelle min-max écrasait la masse
+  // des points « normaux » près d'une seule extrémité de couleur (retour
+  // utilisateur : « trop rouge »). Le rang étale les couleurs également
+  // quelle que soit la forme de la distribution de CETTE activité.
+  function percentileRank(value, sortedValues) {
+    let lo = 0;
+    let hi = sortedValues.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sortedValues[mid] < value) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo / (sortedValues.length - 1);
+  }
+
+  function drawTrackThumbnail(canvas, points) {
+    const { ctx, width, height } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, width, height);
+    if (!points || points.length < 2) {
+      ctx.fillStyle = getVar("--muted");
+      ctx.font = "11px " + getVar("--font-body");
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Pas de tracé GPS", width / 2, height / 2);
+      return;
+    }
+    const projected = projectTrack(points, width, height, 8);
+
+    // Allure (s/km) par point, depuis la vitesse portée par le tracé
+    // (ADR-041) — simple conversion au rendu, comme le reste des allures
+    // du dashboard (fmtPace), aucune métrique neuve.
+    const paces = points.map((p) => (p[2] && p[2] > 0.3 ? 1000 / p[2] : null));
+    const allures_triees = paces.filter((v) => v !== null).sort((a, b) => a - b);
+
+    if (allures_triees.length < 2) {
+      // Trace calculée avant ADR-041 (pas encore de vitesse par point) ou
+      // vitesse illisible : trait uni. Teinte médiane du dégradé plutôt que
+      // l'accent de la page, pour rester dans le même vocabulaire visuel.
+      ctx.strokeStyle = lerpRgb(
+        hexToRgb(getVar("--good")), hexToRgb(getVar("--bad")), 0.5
+      );
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      projected.forEach(([x, y], i) => {
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    } else {
+      const colorAt = makePaceColorScale();
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = "round";
+      for (let i = 1; i < projected.length; i++) {
+        const pace = paces[i] !== null ? paces[i] : paces[i - 1];
+        const t = pace === null ? 0.5 : percentileRank(pace, allures_triees);
+        // t=0 (allure la plus rapide) -> colorAt(1) = rouge : rapide en
+        // rouge, lent en vert (sens choisi par l'utilisateur, ADR-041).
+        ctx.strokeStyle = colorAt(1 - t);
+        ctx.beginPath();
+        ctx.moveTo(projected[i - 1][0], projected[i - 1][1]);
+        ctx.lineTo(projected[i][0], projected[i][1]);
+        ctx.stroke();
+      }
+    }
+
+    const [startX, startY] = projected[0];
+    const [endX, endY] = projected[projected.length - 1];
+    ctx.fillStyle = getVar("--good");
+    ctx.beginPath();
+    ctx.arc(startX, startY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = getVar("--bad");
+    ctx.beginPath();
+    ctx.arc(endX, endY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function historyElevationHtml(a) {
+    const gain = a.elevation_gain_m;
+    const loss = a.elevation_loss_m;
+    if (gain === null || gain === undefined || loss === null || loss === undefined) {
+      return "";
+    }
+    return (
+      `<div class="history-elevation">D+ <span>${fmtNum(gain, 0)} m</span>` +
+      ` · D- <span>${fmtNum(loss, 0)} m</span></div>`
+    );
+  }
+
+  function historyZoneBarHtml(a) {
+    if (a.zone_1_pct === null || a.zone_1_pct === undefined) {
+      return (
+        '<div class="history-zonebar-empty">Répartition FC indisponible</div>' +
+        historyElevationHtml(a)
+      );
+    }
+    const zonePcts = [1, 2, 3, 4, 5].map((n) => a["zone_" + n + "_pct"]);
+    return (
+      `<div class="zonebar-rows zonebar-rows-compact">${zoneBarRowsHtml(zonePcts)}</div>` +
+      historyElevationHtml(a)
+    );
+  }
+
+  // TRIMP et EF en commentaire qualitatif plutôt qu'en chiffre brut (demande
+  // explicite) : jamais un seuil absolu inventé — toujours une comparaison
+  // à la propre distribution de l'athlète, comme les tendances déjà
+  // qualitatives des cartes KPI (Charge, EF).
+
+  function computeTrimpTerciles(activities) {
+    const valeurs = activities
+      .map((a) => a.trimp)
+      .filter((v) => v !== null && v !== undefined)
+      .sort((x, y) => x - y);
+    if (valeurs.length < 3) return null;
+    const q = (p) => valeurs[Math.floor(p * (valeurs.length - 1))];
+    return { p33: q(0.33), p66: q(0.66) };
+  }
+
+  function trimpQualitativeLabel(trimp, terciles) {
+    if (trimp === null || trimp === undefined) return "n/d";
+    if (!terciles) return fmtNum(trimp); // historique trop court pour classer
+    if (trimp <= terciles.p33) return "Faible";
+    if (trimp <= terciles.p66) return "Modérée";
+    return "Élevée";
+  }
+
+  function computeEfBaseline(activities) {
+    const valeurs = activities
+      .filter((a) => a.ef_eligible)
+      .map((a) => (a.ef_corrected !== null && a.ef_corrected !== undefined ? a.ef_corrected : a.ef_power))
+      .filter((v) => v !== null && v !== undefined);
+    if (!valeurs.length) return null;
+    return valeurs.reduce((s, v) => s + v, 0) / valeurs.length;
+  }
+
+  function efQualitativeLabel(a, baseline) {
+    const value = a.ef_corrected !== null && a.ef_corrected !== undefined ? a.ef_corrected : a.ef_power;
+    if (value === null || value === undefined) return "n/d";
+    if (a.ef_exclusion_reason === "exclue_manuellement") return "Exclue à la main";
+    if (!a.ef_eligible) return `exclu (${a.ef_exclusion_reason || "?"})`;
+    if (baseline === null) return fmtNum(value, 3); // pas de référence encore
+    const delta = (value - baseline) / baseline;
+    // ±5 %, plus large que le ±3 % des tendances agrégées : une seule
+    // activité porte davantage de bruit jour-à-jour qu'une moyenne glissante.
+    if (delta > 0.05) return "Meilleure";
+    if (delta < -0.05) return "Inférieure";
+    return "Moyenne";
+  }
+
+  function historyCardHtml(a, index, terciles, efBaseline) {
+    const typeLabel = ACTIVITY_TYPE_LABEL[a.activity_type] || a.activity_type;
+    const title = a.name || typeLabel;
+    const aapPaceSKm = a.avg_gap_speed_mps ? 1000 / a.avg_gap_speed_mps : null;
+    return `
+      <article class="history-card">
+        <div class="history-title">${title}</div>
+        <div class="history-sub">${fmtDateLabel(a.activity_date)} · ${typeLabel}</div>
+        <div class="history-map-wrap">
+          <canvas class="history-map" data-index="${index}" data-height="130"></canvas>
+        </div>
+        <div class="history-body">
+          <div class="history-stats">
+            <div><div class="label">Distance</div><div class="value">${fmtKm(a.distance_m)} km</div></div>
+            <div><div class="label">AAP</div><div class="value">${aapPaceSKm !== null ? fmtPace(aapPaceSKm) : "n/d"}</div></div>
+            <div><div class="label">FC moy</div><div class="value">${a.avg_hr || "n/d"}</div></div>
+            <div><div class="label">Température</div><div class="value">${a.apparent_temp_c !== null && a.apparent_temp_c !== undefined ? fmtNum(a.apparent_temp_c, 0) + " °C" : "n/d"}</div></div>
+            <div><div class="label">TRIMP</div><div class="value-text">${trimpQualitativeLabel(a.trimp, terciles)}</div></div>
+            <div><div class="label">Efficiency</div><div class="value-text">${efQualitativeLabel(a, efBaseline)}</div></div>
+          </div>
+          <div class="history-zonebar-col">${historyZoneBarHtml(a)}</div>
+        </div>
+        ${historyBlocksHtml(a, index)}
+        ${historyEfActionHtml(a)}
+      </article>`;
+  }
+
+  // Séance de qualité lancée depuis la montre (ADR-081) : courbe de FC avec
+  // les blocs grisés, puis allure et FC de chaque bloc.
+  function historyBlocksHtml(a, index) {
+    const q = a.blocks_json;
+    if (!q) return "";
+    const fmtDist = (m) => Math.round(m / 10) * 10;
+    const distances = q.blocks.map((b) => fmtDist(b.distance_m));
+    const egales = distances.every((d) => d === distances[0]);
+    const n = distances.length;
+    const titre = egales ? `${n > 1 ? n + " × " : ""}${distances[0]} m` : `${n} blocs`;
+    const infos = [
+      a.target_pace_s_km ? `cible ${fmtPace(a.target_pace_s_km)}` : "",
+      q.recovery_s ? `récup ${fmtDuration(q.recovery_s)}` : "",
+    ].filter(Boolean);
+    const lignes = q.blocks.map(
+      (b, i) =>
+        `<tr><td>${i + 1}${egales ? "" : ` · ${distances[i]} m`}</td>` +
+        `<td class="num">${fmtPace(b.pace_s_km).replace("/km", "")}</td>` +
+        `<td class="num">${b.avg_hr ?? "–"}</td><td class="num">${b.hr_last_30s ?? "–"}</td></tr>`
+    );
+    return `
+        <div class="history-blocks">
+          <div class="history-blocks-title"><strong>${titre}</strong>${infos.map((t) => " · " + t).join("")}</div>
+          <canvas class="history-hr" data-index="${index}" data-height="96" role="img"
+            aria-label="Fréquence cardiaque pendant la séance, blocs grisés"></canvas>
+          <table>
+            <thead><tr><th>Bloc</th><th class="num">Allure</th><th class="num">FC moy</th><th class="num">FC last 30s</th></tr></thead>
+            <tbody>${lignes.join("")}</tbody>
+          </table>
+        </div>`;
+  }
+
+  function drawBlocksCurve(canvas, q) {
+    const { ctx, width, height } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, width, height);
+    const pts = q.hr_curve;
+    if (pts.length < 2) return;
+    const gauche = 28, haut = 14, bas = height - 4;
+    const fcs = pts.map((p) => p[1]);
+    const lo = Math.floor(Math.min(...fcs) / 20) * 20;
+    const hi = Math.max(Math.ceil(Math.max(...fcs) / 20) * 20, lo + 20);
+    const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+    const x = (t) => gauche + ((Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0)) * (width - gauche);
+    const y = (v) => bas - ((v - lo) / (hi - lo)) * (bas - haut);
+
+    ctx.font = "10px " + getVar("--font-body");
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    q.blocks.forEach((b, i) => {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = getVar("--line");
+      ctx.fillRect(x(b.start_s), haut, x(b.end_s) - x(b.start_s), bas - haut);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = getVar("--muted");
+      ctx.fillText(String(i + 1), (x(b.start_s) + x(b.end_s)) / 2, 1);
+    });
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = getVar("--line");
+    for (let v = lo; v <= hi; v += 20) {
+      ctx.fillText(String(v), gauche - 5, Math.min(y(v), bas - 4));
+      ctx.beginPath();
+      ctx.moveTo(gauche, y(v));
+      ctx.lineTo(width, y(v));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = getVar("--accent");
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    pts.forEach(([t, v], i) => (i ? ctx.lineTo(x(t), y(v)) : ctx.moveTo(x(t), y(v))));
+    ctx.stroke();
+  }
+
+  // Exclure une séance de l'EF, ou l'y remettre (ADR-072). Seulement pour
+  // les séances qui comptent dans l'EF ou qu'on en a retirées à la main :
+  // un tapis ou une séance qualité est déjà exclu par règle, le bouton n'y
+  // changerait rien.
+  function historyEfActionHtml(a) {
+    const manuelle = a.ef_exclusion_reason === "exclue_manuellement";
+    if (!manuelle && !(a.ef_eligible && a.ef_power !== null && a.ef_power !== undefined)) {
+      return "";
+    }
+    const action = manuelle ? "include" : "exclude";
+    const libelle = manuelle ? "Réintégrer dans l'EF" : "Exclure de l'EF";
+    return (
+      `<div class="history-ef-action"><button type="button" class="cvc-submit" ` +
+      `data-ef-action="${action}" data-activity-id="${a.garmin_activity_id}">${libelle}</button></div>`
+    );
+  }
+
+  safely("historique", function () {
+    const activities = DATA.activities_history || [];
+    const listEl = document.getElementById("history-list");
+    if (!activities.length) {
+      listEl.innerHTML = '<p class="empty-note">Aucune activité ingérée.</p>';
+    } else {
+      const terciles = computeTrimpTerciles(activities);
+      const efBaseline = computeEfBaseline(activities);
+      listEl.innerHTML = activities
+        .map((a, i) => historyCardHtml(a, i, terciles, efBaseline))
+        .join("");
+      listEl.querySelectorAll(".history-map").forEach((canvas) => {
+        const activity = activities[Number(canvas.dataset.index)];
+        drawTrackThumbnail(canvas, activity.track_json);
+      });
+      listEl.querySelectorAll(".history-hr").forEach((canvas) => {
+        drawBlocksCurve(canvas, activities[Number(canvas.dataset.index)].blocks_json);
+      });
+      // Même workflow que "Mettre à jour", avec `force` : le recalcul et la
+      // publication suivent dans le même cycle (ADR-072).
+      //
+      // Chaque clic renvoie TOUTES les demandes faites depuis l'ouverture de
+      // la page : GitHub ne garde qu'une demande en attente et annule la
+      // précédente quand une nouvelle arrive. Trois clics rapprochés en
+      // perdaient un ; avec les listes cumulées, la demande suivante
+      // rattrape celle qui a été annulée.
+      const aExclure = new Set();
+      const aReintegrer = new Set();
+      listEl.addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("button[data-ef-action]");
+        if (!btn) return;
+        const t = githubToken();
+        if (!t) return;
+        btn.disabled = true;
+        const id = btn.dataset.activityId;
+        const [ajout, retrait] =
+          btn.dataset.efAction === "exclude" ? [aExclure, aReintegrer] : [aReintegrer, aExclure];
+        ajout.add(id);
+        retrait.delete(id);
+        const status = await postWorkflowDispatch(t, {
+          force: "true",
+          ef_exclude: [...aExclure].join(","),
+          ef_include: [...aReintegrer].join(","),
+        });
+        if (status === 204) {
+          btn.textContent = "Envoyé — visible dans ~3 min";
+          return;
+        }
+        ajout.delete(id);
+        btn.disabled = false;
+        if (status === 401 || status === 403) toast("Jeton refusé");
+        else if (status === "network") toast("Erreur réseau");
+        else toast(`Échec (${status})`);
+      });
+    }
+
+    const openBtn = document.getElementById("history-open-btn");
+    const closeBtn = document.getElementById("history-close-btn");
+    const sidebar = document.getElementById("history-sidebar");
+    const backdrop = document.getElementById("history-backdrop");
+
+    function openSidebar() {
+      sidebar.classList.add("open");
+      backdrop.classList.add("open");
+      sidebar.setAttribute("aria-hidden", "false");
+    }
+    function closeSidebar() {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("open");
+      sidebar.setAttribute("aria-hidden", "true");
+    }
+    openBtn.addEventListener("click", openSidebar);
+    closeBtn.addEventListener("click", closeSidebar);
+    backdrop.addEventListener("click", closeSidebar);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") closeSidebar();
+    });
+  });
+
+  initRangeSelector();
+
+  // ------------------------------------------------------------ resize
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => charts.forEach((c) => c.redraw()), 120);
+  });
+
+  // ------------------------------------------------------------ PWA
+
+  // Uniquement sur le site publié : un service worker exige https (ou
+  // localhost), et le fichier local s'ouvre en file:// — sans ce garde, la
+  // console du dashboard local afficherait une erreur à chaque ouverture.
+  // Enregistré immédiatement, plus sur l'événement `load` : depuis ADR-057
+  // la page attend `data.json` avant d'arriver ici, et `load` a le plus
+  // souvent déjà eu lieu — l'écouteur ne se déclencherait jamais et la PWA
+  // perdrait son mode hors ligne.
+  if (location.protocol === "https:" && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {
+      /* pas de hors-ligne, le site reste parfaitement utilisable */
+    });
+  }
+})().catch((err) => console.error("dashboard: échec au démarrage", err));
+</script>
+</body>
+</html>

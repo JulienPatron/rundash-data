@@ -1,0 +1,81 @@
+{
+  "generated_at": "2027-01-02T17:25:52",
+  "today": "2027-01-02",
+  "program_start_date": "2026-08-17",
+  "program_started": true,
+  "session_today": {
+    "date": "2027-01-02",
+    "type": "z2",
+    "label": "Z2",
+    "distance_m": 5500.0,
+    "hr_zone": 2,
+    "status": "completed",
+    "summary": "Z2 5,5 km"
+  },
+  "week": {
+    "monday": "2026-12-28",
+    "label": "28 déc.",
+    "target_km": null,
+    "actual_km": 12.2073798828125,
+    "sessions": [
+      {
+        "date": "2027-01-01",
+        "type": "seuil",
+        "label": "Seuil",
+        "distance_m": 8500.0,
+        "hr_zone": 4,
+        "status": "missed",
+        "summary": "Seuil 8,5 km"
+      },
+      {
+        "date": "2027-01-02",
+        "type": "z2",
+        "label": "Z2",
+        "distance_m": 5500.0,
+        "hr_zone": 2,
+        "status": "completed",
+        "summary": "Z2 5,5 km"
+      },
+      {
+        "date": "2027-01-03",
+        "type": "longue",
+        "label": "Longue",
+        "distance_m": null,
+        "hr_zone": 2,
+        "status": "planned",
+        "summary": "Longue"
+      }
+    ]
+  },
+  "status": {
+    "load": {
+      "date": "2027-01-02",
+      "tsb": -7.400204969477564,
+      "tsb_label": "Équilibré",
+      "tsb_severity": "neutral",
+      "ctl": 32.112852553494896,
+      "atl": 39.51305752297246,
+      "ctl_trend": "en hausse",
+      "ctl_trend_lookback_days": 14
+    },
+    "ef": {
+      "trend": "stable",
+      "judged_points": 6,
+      "last_date": "2027-01-02"
+    }
+  },
+  "freshness": {
+    "last_success_at": "2027-01-02 16:25:50",
+    "sources_failing": []
+  },
+  "notifications": {
+    "morning": {
+      "title": "Aujourd'hui : Z2 5,5 km",
+      "body": "Charge : Équilibré · EF stable"
+    },
+    "weekly": {
+      "title": "Semaine du 28 déc.",
+      "body": "ven Seuil 8,5 km · sam Z2 5,5 km · dim Longue"
+    }
+  }
+}
